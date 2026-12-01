@@ -1,0 +1,13 @@
+name: planner
+description: Pure-Dart trip planner that inserts mosque stops so prayers are not missed.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.0.0
+
+dependencies:
+  adhan_dart: ^2.0.2
+
+dev_dependencies:
+  test: ^1.25.0
