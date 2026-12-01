@@ -1,0 +1,87 @@
+import 'package:adhan_dart/adhan_dart.dart' as adhan;
+
+import 'windows.dart';
+
+enum Madhab2 { hanafi, shafii, maliki, hanbali }
+
+class PlannerSettings {
+  final adhan.CalculationParameters params;
+  final Madhab2 madhab;
+  final bool combine;
+  final Duration prayerDwell, combinedDwell, margin, detourCap;
+  final IshaDeadline ishaDeadline;
+
+  const PlannerSettings({
+    required this.params,
+    required this.madhab,
+    required this.combine,
+    this.prayerDwell = const Duration(minutes: 20),
+    this.combinedDwell = const Duration(minutes: 25),
+    this.margin = const Duration(minutes: 15),
+    this.detourCap = const Duration(minutes: 15),
+    this.ishaDeadline = IshaDeadline.midnight,
+  });
+}
+
+typedef _M = adhan.CalculationMethodParameters;
+
+// Factories, not instances: adhan parameters are mutable.
+const Map<String, adhan.CalculationParameters Function()> _byCountry = {
+  'PK': _M.karachi,
+  'IN': _M.karachi,
+  'BD': _M.karachi,
+  'AF': _M.karachi,
+  'US': _M.moonsightingCommittee,
+  'CA': _M.moonsightingCommittee,
+  'GB': _M.moonsightingCommittee,
+  'SA': _M.ummAlQura,
+  'YE': _M.ummAlQura,
+  'AE': _M.dubai,
+  'QA': _M.qatar,
+  'BH': _M.qatar,
+  'KW': _M.kuwait,
+  'EG': _M.egyptian,
+  'SD': _M.egyptian,
+  'LY': _M.egyptian,
+  'SY': _M.egyptian,
+  'LB': _M.egyptian,
+  'IQ': _M.egyptian,
+  'TR': _M.turkiye,
+  'MY': _M.singapore,
+  'BN': _M.singapore,
+  'SG': _M.singapore,
+  'ID': _M.indonesian,
+  'IR': _M.tehran,
+  'FR': _M.france,
+  'RU': _M.russia,
+  'MA': _M.morocco,
+  'DZ': _M.algerian,
+  'TN': _M.tunisia,
+  'JO': _M.jordan,
+  'PT': _M.portugal,
+};
+
+/// Fresh, mutable parameters for [iso2]; unknown countries get MWL.
+adhan.CalculationParameters methodForCountry(String iso2) =>
+    (_byCountry[iso2.toUpperCase()] ?? _M.muslimWorldLeague)();
+
+PlannerSettings defaultSettings({
+  required String countryIso2,
+  required Madhab2 madhab,
+  double? lat,
+  double? lng,
+}) {
+  final params = methodForCountry(countryIso2)
+    ..madhab =
+        madhab == Madhab2.hanafi ? adhan.Madhab.hanafi : adhan.Madhab.shafi
+    ..polarCircleResolution = adhan.PolarCircleResolution.aqrabYaum;
+  if (lat != null && lng != null) {
+    params.highLatitudeRule =
+        adhan.HighLatitudeRule.recommended(adhan.Coordinates(lat, lng));
+  }
+  return PlannerSettings(
+    params: params,
+    madhab: madhab,
+    combine: madhab != Madhab2.hanafi,
+  );
+}
