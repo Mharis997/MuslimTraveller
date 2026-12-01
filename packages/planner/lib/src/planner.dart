@@ -78,8 +78,18 @@ class TripPlanner {
     final notices = <String>[];
     var changed = false;
 
-    bool prayed(PrayerWindow w) =>
-        req.alreadyPrayed.contains(w.prayer) && !w.start.isAfter(dep);
+    bool prayed(PrayerWindow w, List<PrayerWindow> ws) {
+      if (!req.alreadyPrayed.contains(w.prayer)) return false;
+      if (!w.start.isAfter(dep)) return true;
+      // R9: the later prayer of a pair already prayed early with its partner.
+      final pw = _partner(w, ws);
+      return s.combine &&
+          pw != null &&
+          pw.start.isBefore(w.start) &&
+          !pw.start.isAfter(dep) &&
+          req.alreadyPrayed.contains(pw.prayer);
+    }
+
     // Windows shift a little between timelines; the same prayer recurs ~24 h on.
     String? find(List<(PrayerWindow, String)> l, PrayerWindow w) => l
         .where((r) =>
@@ -89,11 +99,84 @@ class TripPlanner {
         ?.$2;
     String? riskOf(PrayerWindow w) => find(risks, w);
 
+    /// Reuses a user break or inserts a stop inside [tw] that covers [covers]
+    /// for [need]; returns why it couldn't, or null.
+    Future<String?> place(
+        PrayerWindow tw, List<Prayer> covers, Duration need) async {
+      final p = covers.map(_name).join(' and ');
+      // A user break inside the window, at or near a mosque: pray there.
+      for (var i = 0; i < stops.length; i++) {
+        final x = stops[i];
+        if (x.userAdded &&
+            !covers.any(x.covers.contains) &&
+            _within(tl.arrivalAt(i), tw.start,
+                tw.end.subtract(x.dwell + need + s.margin)) &&
+            (await places.near('mosque', x.location, 500)).isNotEmpty) {
+          stops[i] = x.copyWith(
+              covers: [...x.covers, ...covers]
+                ..sort((a, b) => a.index.compareTo(b.index)),
+              dwell: x.dwell + need);
+          return null;
+        }
+      }
+
+      final lo = tw.start.isAfter(tl.departure) ? tw.start : tl.departure;
+      final hi = tw.end.subtract(need + s.margin);
+      var target = lo.add(const Duration(minutes: 10));
+      if (target.isAfter(hi)) target = hi;
+      if (target.isBefore(lo)) {
+        return 'Too little of the ${_name(tw.prayer)} window left to fit a stop';
+      }
+      final at = tl.positionAt(target);
+      Future<List<PlaceCandidate>> ranked(String query) async {
+        DateTime eta(PlaceCandidate c) =>
+            tl.timeAtNearest(c.location).add(c.detour ~/ 2);
+        final cs = [
+          for (final c in await places.alongRoute(query, tl.polyline, at))
+            if (c.detour <= s.detourCap && _within(eta(c), tw.start, hi)) c
+        ];
+        int fit(PlaceCandidate c) => eta(c).difference(target).abs().inSeconds;
+        return cs
+          ..sort((a, b) => fit(a) != fit(b)
+              ? fit(a).compareTo(fit(b))
+              : a.detour != b.detour
+                  ? a.detour.compareTo(b.detour)
+                  : (b.rating ?? 0).compareTo(a.rating ?? 0));
+      }
+
+      var type = StopType.mosque;
+      var cs = await ranked('mosque');
+      if (cs.isEmpty) {
+        type = StopType.prayerStop;
+        cs = await ranked('gas station');
+        if (cs.isEmpty) return 'No mosque or prayer stop found on route for $p';
+        notices.add(
+            'No mosque on route for $p — planned a prayer stop at ${cs.first.name}.');
+      }
+      final c = cs.first;
+      final t = tl.timeAtNearest(c.location);
+      // R7: insert by time along the current route; others keep their order.
+      final idx = [for (var i = 0; i < stops.length; i++) tl.arrivalAt(i)]
+          .where((a) => !a.isAfter(t))
+          .length;
+      stops.insert(
+          idx,
+          Stop(
+              id: c.placeId,
+              type: type,
+              name: c.name,
+              location: c.location,
+              dwell: need,
+              covers: covers,
+              alternatives: cs.skip(1).take(3).toList()));
+      return null;
+    }
+
     iterations:
     for (var it = 0; it < maxIterations; it++) {
       final ws = windowsAlong(tl, windows);
       for (final w in ws) {
-        if (prayed(w) || _covered(w, ws, tl, stops) != null) continue;
+        if (prayed(w, ws) || _covered(w, ws, tl, stops) != null) continue;
         if (riskOf(w) != null) continue;
         final p = _name(w.prayer);
         // Don't stack stops for a window whose planned stop got pushed out.
@@ -101,13 +184,16 @@ class TripPlanner {
           risks.add((w, 'The planned stop no longer reaches $p in time'));
           continue;
         }
-        int? reuse;
+        final n = stops.length;
+        final pw = s.combine ? _partner(w, ws) : null;
+        final acted = [w];
+
+        var done = false;
         // Combine into the paired prayer's stop (R1 span, new dwell, margin).
-        final pw = _partner(w, ws);
-        if (s.combine && pw != null) {
+        if (pw != null) {
           final extra = s.combinedDwell - s.prayerDwell;
           final (from, to) = _span(w, pw);
-          for (var i = 0; i < stops.length && reuse == null; i++) {
+          for (var i = 0; i < stops.length && !done; i++) {
             final x = stops[i];
             if (x.covers.contains(pw.prayer) &&
                 !x.covers.contains(w.prayer) &&
@@ -117,85 +203,42 @@ class TripPlanner {
                   covers: [...x.covers, w.prayer]
                     ..sort((a, b) => a.index.compareTo(b.index)),
                   dwell: x.dwell + extra);
-              reuse = i;
+              done = true;
             }
           }
         }
-        // A user break inside the window, at or near a mosque: pray there.
-        for (var i = 0; i < stops.length && reuse == null; i++) {
-          final x = stops[i];
-          if (x.userAdded &&
-              !x.covers.contains(w.prayer) &&
-              _within(tl.arrivalAt(i), w.start,
-                  w.end.subtract(x.dwell + s.prayerDwell + s.margin)) &&
-              (await places.near('mosque', x.location, 500)).isNotEmpty) {
-            stops[i] = x.copyWith(
-                covers: [...x.covers, w.prayer],
-                dwell: x.dwell + s.prayerDwell);
-            reuse = i;
+        if (!done) {
+          // R8: the later prayer's stop also takes a still-uncovered earlier
+          // partner (jam' ta'khir).
+          final late = pw != null &&
+              pw.start.isBefore(w.start) &&
+              !prayed(pw, ws) &&
+              _covered(pw, ws, tl, stops) == null;
+          if (late) acted.add(pw);
+          var why = await place(w, late ? [pw.prayer, w.prayer] : [w.prayer],
+              late ? s.combinedDwell : s.prayerDwell);
+          // R8: an earlier prayer that doesn't fit its own window is combined
+          // into a stop in its partner's window.
+          if (why != null && pw != null && w.start.isBefore(pw.start)) {
+            final why2 =
+                await place(pw, [w.prayer, pw.prayer], s.combinedDwell);
+            if (why2 == null) {
+              why = null;
+              acted.add(pw);
+            } else {
+              why = '$why; no combined stop with ${_name(pw.prayer)} either: '
+                  '$why2';
+            }
           }
-        }
-
-        if (reuse == null) {
-          final lo = w.start.isAfter(tl.departure) ? w.start : tl.departure;
-          final hi = w.end.subtract(s.prayerDwell + s.margin);
-          var target = lo.add(const Duration(minutes: 10));
-          if (target.isAfter(hi)) target = hi;
-          if (target.isBefore(lo)) {
-            risks.add((w, 'Too little of the $p window left to fit a stop'));
+          if (why != null) {
+            risks.add((w, why));
             continue;
           }
-          final at = tl.positionAt(target);
-          Future<List<PlaceCandidate>> ranked(String query) async {
-            DateTime eta(PlaceCandidate c) =>
-                tl.timeAtNearest(c.location).add(c.detour ~/ 2);
-            final cs = [
-              for (final c in await places.alongRoute(query, tl.polyline, at))
-                if (c.detour <= s.detourCap && _within(eta(c), w.start, hi)) c
-            ];
-            int fit(PlaceCandidate c) =>
-                eta(c).difference(target).abs().inSeconds;
-            return cs
-              ..sort((a, b) => fit(a) != fit(b)
-                  ? fit(a).compareTo(fit(b))
-                  : a.detour != b.detour
-                      ? a.detour.compareTo(b.detour)
-                      : (b.rating ?? 0).compareTo(a.rating ?? 0));
-          }
-
-          var type = StopType.mosque;
-          var cs = await ranked('mosque');
-          if (cs.isEmpty) {
-            type = StopType.prayerStop;
-            cs = await ranked('gas station');
-            if (cs.isEmpty) {
-              risks.add((w, 'No mosque or prayer stop found on route for $p'));
-              continue;
-            }
-            notices.add(
-                'No mosque on route for $p — planned a prayer stop at ${cs.first.name}.');
-          }
-          final c = cs.first;
-          final t = tl.timeAtNearest(c.location);
-          // R7: insert by time along the current route; others keep their order.
-          final idx = [for (var i = 0; i < stops.length; i++) tl.arrivalAt(i)]
-              .where((a) => !a.isAfter(t))
-              .length;
-          stops.insert(
-              idx,
-              Stop(
-                  id: c.placeId,
-                  type: type,
-                  name: c.name,
-                  location: c.location,
-                  dwell: s.prayerDwell,
-                  covers: [w.prayer],
-                  alternatives: cs.skip(1).take(3).toList()));
         }
 
         changed = true;
-        tried.add((w, ''));
-        if (reuse == null) route = await reroute(); // a stop was inserted
+        tried.addAll([for (final a in acted) (a, '')]);
+        if (stops.length != n) route = await reroute(); // a stop was inserted
         tl = retime();
         continue iterations;
       }
@@ -205,7 +248,7 @@ class TripPlanner {
     final ws = windowsAlong(tl, windows);
     final coverage = [
       for (final w in ws)
-        prayed(w)
+        prayed(w, ws)
             ? PrayerCoverage(w, CoverageKind.alreadyPrayed)
             : _covered(w, ws, tl, stops) ??
                 PrayerCoverage(w, CoverageKind.atRisk,

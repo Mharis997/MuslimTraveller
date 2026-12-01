@@ -72,7 +72,7 @@ void main() {
     expect(s.type, StopType.mosque);
     expect(s.covers, [Prayer.dhuhr, Prayer.asr]);
     expect(s.dwell, const Duration(minutes: 25));
-    expect(r.timeline.arrivalAt(0), between(h(12), h(14, 59)));
+    expect(r.timeline.arrivalAt(0), between(h(12), h(14, 35)));
     expect(cov(r, Prayer.dhuhr).stopIndex, 0);
     expect(cov(r, Prayer.asr).stopIndex, 0);
     expect(cov(r, Prayer.maghrib).kind, CoverageKind.destination);
@@ -185,6 +185,80 @@ void main() {
     expect(r.stops, hasLength(1));
     expect(cov(r, Prayer.dhuhr).kind, CoverageKind.stop);
     expect(cov(r, Prayer.asr).kind, CoverageKind.atRisk);
+  });
+
+  test('late_combine_dhuhr_asr', () async {
+    // 14:50 leaves no room for a Dhuhr stop; pray both in Asr time.
+    final r = await plan(haris, dep: h(14, 50), driveKm: 200, settings: shafii)
+        as Planned;
+    final st = r.stops.single;
+    expect(st.covers, [Prayer.dhuhr, Prayer.asr]);
+    expect(st.dwell, const Duration(minutes: 25));
+    expect(r.timeline.arrivalAt(0), between(h(15), h(17, 20)));
+    expect(r.coverage.map((c) => c.kind), isNot(contains(CoverageKind.atRisk)));
+  });
+
+  test('late_combine_dhuhr_asr_hanafi_control', () async {
+    final r = await plan(haris, dep: h(14, 50), driveKm: 200) as Planned;
+    expect(cov(r, Prayer.dhuhr).kind, CoverageKind.atRisk);
+    expect(r.stops.single.covers, [Prayer.asr]);
+  });
+
+  test('late_combine_only_mosque_in_asr', () async {
+    // The only mosque is reached at 15:10, after Dhuhr's last usable minute.
+    final r = await plan(haris,
+        dep: h(13),
+        driveKm: 300,
+        settings: shafii,
+        places: FakePlaceSearch(mosques: [
+          PlaceCandidate(placeId: 'm', name: 'Masjid', location: km(130))
+        ])) as Planned;
+    expect(r.stops.single.covers, [Prayer.dhuhr, Prayer.asr]);
+    expect(r.coverage.map((c) => c.kind), isNot(contains(CoverageKind.atRisk)));
+  });
+
+  test('late_combine_maghrib_isha', () async {
+    final r = await plan([
+      PrayerWindow(Prayer.maghrib, h(18), h(19, 30)),
+      PrayerWindow(Prayer.isha, h(19, 30), h(4, 30, 2)),
+    ], dep: h(19, 5), driveKm: 180, settings: shafii) as Planned;
+    final st = r.stops.single;
+    expect(st.covers, [Prayer.maghrib, Prayer.isha]);
+    expect(st.dwell, const Duration(minutes: 25));
+    expect(r.timeline.arrivalAt(0), between(h(19, 30), h(4, 30, 2)));
+    expect(r.coverage.map((c) => c.kind), isNot(contains(CoverageKind.atRisk)));
+  });
+
+  test('early_combine_maghrib_isha', () async {
+    final r = await plan([
+      PrayerWindow(Prayer.maghrib, h(18), h(19, 30)),
+      PrayerWindow(Prayer.isha, h(19, 30), h(23, 30)),
+    ], dep: h(17), driveKm: 380, settings: shafii) as Planned;
+    final st = r.stops.single;
+    expect(st.covers, [Prayer.maghrib, Prayer.isha]);
+    expect(st.dwell, const Duration(minutes: 25));
+    expect(r.timeline.arrivalAt(0), between(h(18), h(19, 5)));
+    expect(cov(r, Prayer.isha).stopIndex, 0);
+  });
+
+  test('already_prayed_combined_pair_skips_later', () async {
+    final r = await plan(haris,
+        dep: h(13),
+        driveKm: 180,
+        settings: shafii,
+        alreadyPrayed: {Prayer.dhuhr, Prayer.asr});
+    expect(r, isA<NoPrayerAtRisk>());
+    // Arriving 18:10 puts Asr out of reach of the destination: only R9 skips it.
+    final late = await plan(haris,
+        dep: h(13),
+        driveKm: 310,
+        settings: shafii,
+        alreadyPrayed: {Prayer.dhuhr, Prayer.asr});
+    expect(late, isA<NoPrayerAtRisk>());
+    // Hanafi doesn't combine, so Asr can't have been prayed at 13:00.
+    final hanafiLate = await plan(haris,
+        dep: h(13), driveKm: 310, alreadyPrayed: {Prayer.dhuhr, Prayer.asr});
+    expect(hanafiLate, isA<Planned>());
   });
 
   test('stop_pushed_out_is_atRisk_not_restacked', () async {
