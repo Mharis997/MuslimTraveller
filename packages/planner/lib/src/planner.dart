@@ -214,9 +214,16 @@ class TripPlanner {
               pw.start.isBefore(w.start) &&
               !prayed(pw, ws) &&
               _covered(pw, ws, tl, stops) == null;
-          if (late) acted.add(pw);
-          var why = await place(w, late ? [pw.prayer, w.prayer] : [w.prayer],
-              late ? s.combinedDwell : s.prayerDwell);
+          String? why;
+          if (late) {
+            why = await place(w, [pw.prayer, w.prayer], s.combinedDwell);
+            if (why == null) acted.add(pw);
+          }
+          // Solo, also when the combined stop's extra dwell didn't fit; the
+          // earlier prayer then keeps its atRisk mark.
+          if (!late || why != null) {
+            why = await place(w, [w.prayer], s.prayerDwell);
+          }
           // R8: an earlier prayer that doesn't fit its own window is combined
           // into a stop in its partner's window.
           if (why != null && pw != null && w.start.isBefore(pw.start)) {

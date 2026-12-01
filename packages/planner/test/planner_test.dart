@@ -261,6 +261,33 @@ void main() {
     expect(hanafiLate, isA<Planned>());
   });
 
+  test('late_combine_falls_back_to_solo_stop', () async {
+    // The 5 extra combined minutes don't fit after the 40-min tea break at
+    // 16:42, but a solo Asr extension does (16:42 <= 18:00 - 75 min).
+    final tea = Stop(
+        id: 'tea',
+        type: StopType.tea,
+        name: 'Chai',
+        location: km(112),
+        dwell: const Duration(minutes: 40),
+        userAdded: true);
+    for (final st in [shafii, hanafi]) {
+      final r = await plan(haris,
+          dep: h(14, 50),
+          driveKm: 300,
+          settings: st,
+          userStops: [tea],
+          places: FakePlaceSearch(mosques: [
+            PlaceCandidate(placeId: 'm', name: 'Masjid', location: km(112.3))
+          ])) as Planned;
+      expect(cov(r, Prayer.asr).kind, CoverageKind.stop,
+          reason: '${st.madhab}');
+      expect(cov(r, Prayer.asr).stopIndex, 0);
+      expect(r.stops.single.covers, [Prayer.asr]);
+      expect(cov(r, Prayer.dhuhr).kind, CoverageKind.atRisk);
+    }
+  });
+
   test('stop_pushed_out_is_atRisk_not_restacked', () async {
     // Real traffic makes the first leg 3 h slower than the timeline estimate.
     final r =
