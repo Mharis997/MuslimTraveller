@@ -19,7 +19,7 @@ class PlannerSettings {
     this.combinedDwell = const Duration(minutes: 25),
     this.margin = const Duration(minutes: 15),
     this.detourCap = const Duration(minutes: 15),
-    this.ishaDeadline = IshaDeadline.midnight,
+    this.ishaDeadline = IshaDeadline.fajr,
   });
 }
 
@@ -63,7 +63,7 @@ const Map<String, adhan.CalculationParameters Function()> _byCountry = {
 
 /// Fresh, mutable parameters for [iso2]; unknown countries get MWL.
 adhan.CalculationParameters methodForCountry(String iso2) =>
-    (_byCountry[iso2.toUpperCase()] ?? _M.muslimWorldLeague)();
+    (_byCountry[iso2.trim().toUpperCase()] ?? _M.muslimWorldLeague)();
 
 PlannerSettings defaultSettings({
   required String countryIso2,

@@ -19,6 +19,20 @@ void main() {
     expect(methodForCountry('ZZ').ishaAngle, 17);
   });
 
+  test('methodForCountry maps to the preset identity', () {
+    final m = {
+      'PK': adhan.CalculationMethod.karachi,
+      'IN': adhan.CalculationMethod.karachi,
+      'US': adhan.CalculationMethod.moonsightingCommittee,
+      'SA': adhan.CalculationMethod.ummAlQura,
+      'TR': adhan.CalculationMethod.turkiye,
+      'ZZ': adhan.CalculationMethod.muslimWorldLeague,
+      ' pk ': adhan.CalculationMethod.karachi,
+    };
+    m.forEach(
+        (c, method) => expect(methodForCountry(c).method, method, reason: c));
+  });
+
   test('madhab and combine', () {
     final h = defaultSettings(countryIso2: 'PK', madhab: Madhab2.hanafi);
     expect(h.combine, false);
@@ -36,7 +50,7 @@ void main() {
     expect(s.combinedDwell, const Duration(minutes: 25));
     expect(s.margin, const Duration(minutes: 15));
     expect(s.detourCap, const Duration(minutes: 15));
-    expect(s.ishaDeadline, IshaDeadline.midnight);
+    expect(s.ishaDeadline, IshaDeadline.fajr);
   });
 
   test('polar resolution always; high-latitude rule only with lat/lng', () {
@@ -47,6 +61,8 @@ void main() {
     expect(
         hi.params.polarCircleResolution, adhan.PolarCircleResolution.aqrabYaum);
     final none = defaultSettings(countryIso2: 'NO', madhab: Madhab2.shafii);
+    expect(none.params.highLatitudeRule,
+        adhan.CalculationMethodParameters.muslimWorldLeague().highLatitudeRule);
     expect(none.params.polarCircleResolution,
         adhan.PolarCircleResolution.aqrabYaum);
   });
