@@ -36,6 +36,7 @@ Future<PlanResult> plan(
       places ?? FakePlaceSearch(everywhere: {'mosque'}),
       FixedWindowSource(windows),
       settings ?? hanafi,
+      now: () => h(0), // before every test departure: no clamping
       maxIterations: maxIterations,
     ).plan(TripRequest(
       origin: km(0),

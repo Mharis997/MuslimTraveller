@@ -57,15 +57,35 @@ class TripPlanner {
   final PlaceSearch places;
   final WindowSource windows;
   final PlannerSettings settings;
-  final DateTime Function() now; // departure clamping lands in Task 5
+  final DateTime Function() now;
   final int maxIterations;
 
   TripPlanner(this.routes, this.places, this.windows, this.settings,
       {DateTime Function()? now, this.maxIterations = 10})
       : now = now ?? (() => DateTime.now().toUtc());
 
+  /// Throws [PlannerException] on invalid input and on any provider failure:
+  /// a failed lookup must never look like "no prayer at risk".
   Future<PlanResult> plan(TripRequest req) async {
-    final s = settings, dep = req.departure;
+    if (!req.departure.isUtc) {
+      throw const PlannerException('departure must be UTC');
+    }
+    if (distanceMeters(req.origin, req.destination) < 50) {
+      throw const PlannerException('origin equals destination');
+    }
+    final n = now();
+    final dep = req.departure.isBefore(n) ? n : req.departure;
+    try {
+      return await _plan(req, dep);
+    } on PlannerException {
+      rethrow;
+    } catch (e) {
+      throw PlannerException(e.toString());
+    }
+  }
+
+  Future<PlanResult> _plan(TripRequest req, DateTime dep) async {
+    final s = settings;
     var stops = [...req.userStops];
     Future<RouteResult> reroute() => routes.route(
         req.origin, req.destination, [for (final x in stops) x.location], dep);
