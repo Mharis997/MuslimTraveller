@@ -1,0 +1,212 @@
+import 'dart:math';
+
+import 'package:planner/planner.dart';
+import 'package:test/test.dart';
+
+import 'fakes.dart';
+
+DateTime h(int hour, [int min = 0, int day = 1]) =>
+    DateTime.utc(2026, 6, day, hour, min);
+
+/// A point on the equator [x] km east of (0, 0): 60 km of route = 1 hour.
+LatLng km(double x) => LatLng(0, x * 180 / (pi * 6371));
+
+final haris = [
+  PrayerWindow(Prayer.dhuhr, h(12), h(15)),
+  PrayerWindow(Prayer.asr, h(15), h(18)),
+  PrayerWindow(Prayer.maghrib, h(18), h(19, 30)),
+];
+
+final hanafi = defaultSettings(countryIso2: 'PK', madhab: Madhab2.hanafi);
+final shafii = defaultSettings(countryIso2: 'PK', madhab: Madhab2.shafii);
+
+Future<PlanResult> plan(
+  List<PrayerWindow> windows, {
+  required DateTime dep,
+  required double driveKm,
+  PlannerSettings? settings,
+  FakePlaceSearch? places,
+  List<Stop> userStops = const [],
+  Set<Prayer> alreadyPrayed = const {},
+  int maxIterations = 10,
+  StraightRouteProvider? routes,
+}) =>
+    TripPlanner(
+      routes ?? StraightRouteProvider(),
+      places ?? FakePlaceSearch(everywhere: {'mosque'}),
+      FixedWindowSource(windows),
+      settings ?? hanafi,
+      maxIterations: maxIterations,
+    ).plan(TripRequest(
+      origin: km(0),
+      destination: km(driveKm),
+      departure: dep,
+      userStops: userStops,
+      alreadyPrayed: alreadyPrayed,
+    ));
+
+PrayerCoverage cov(Planned p, Prayer prayer) =>
+    p.coverage.singleWhere((c) => c.window.prayer == prayer);
+
+Matcher between(DateTime a, DateTime b) => predicate<DateTime>(
+    (t) => !t.isBefore(a) && !t.isAfter(b), 'between $a and $b');
+
+void main() {
+  test('haris_example_hanafi', () async {
+    final r = await plan(haris, dep: h(11), driveKm: 440) as Planned;
+    expect(r.stops.map((s) => s.type), [StopType.mosque, StopType.mosque]);
+    expect(r.stops[0].covers, [Prayer.dhuhr]);
+    expect(r.timeline.arrivalAt(0), between(h(12), h(14, 25)));
+    expect(r.stops[1].covers, [Prayer.asr]);
+    expect(r.timeline.arrivalAt(1), between(h(15), h(17, 25)));
+    expect(cov(r, Prayer.dhuhr).kind, CoverageKind.stop);
+    expect(cov(r, Prayer.asr).kind, CoverageKind.stop);
+    expect(cov(r, Prayer.maghrib).kind, CoverageKind.destination);
+    expect(r.timeline.arrival, h(19));
+  });
+
+  test('haris_example_combined', () async {
+    final r = await plan(haris, dep: h(11), driveKm: 440, settings: shafii)
+        as Planned;
+    final s = r.stops.single;
+    expect(s.type, StopType.mosque);
+    expect(s.covers, [Prayer.dhuhr, Prayer.asr]);
+    expect(s.dwell, const Duration(minutes: 25));
+    expect(r.timeline.arrivalAt(0), between(h(12), h(14, 59)));
+    expect(cov(r, Prayer.dhuhr).stopIndex, 0);
+    expect(cov(r, Prayer.asr).stopIndex, 0);
+    expect(cov(r, Prayer.maghrib).kind, CoverageKind.destination);
+  });
+
+  test('late_arrival_adds_maghrib_stop', () async {
+    // Dhuhr and Asr stops push arrival to 19:20; 19:20 + 15 min > 19:30.
+    final r = await plan(haris, dep: h(11), driveKm: 460) as Planned;
+    expect(r.stops, hasLength(3));
+    final m = cov(r, Prayer.maghrib);
+    expect(m.kind, CoverageKind.stop);
+    expect(r.stops[m.stopIndex!].covers, [Prayer.maghrib]);
+    expect(r.timeline.arrivalAt(m.stopIndex!), between(h(18), h(19, 10)));
+  });
+
+  test('no_risk_returns_NoPrayerAtRisk', () async {
+    expect(await plan(haris, dep: h(13), driveKm: 90), isA<NoPrayerAtRisk>());
+  });
+
+  test('already_prayed_skips_current', () async {
+    final r = await plan(haris,
+        dep: h(12, 30), driveKm: 149, alreadyPrayed: {Prayer.dhuhr});
+    expect(r, isA<NoPrayerAtRisk>());
+    // Control: without the checkbox, 14:59 + margin misses Dhuhr.
+    expect(await plan(haris, dep: h(12, 30), driveKm: 149), isA<Planned>());
+  });
+
+  test('user_tea_stop_reused', () async {
+    final routes = StraightRouteProvider();
+    final tea = Stop(
+        id: 'tea',
+        type: StopType.tea,
+        name: 'Chai',
+        location: km(120), // reached at 13:00
+        dwell: const Duration(minutes: 15),
+        userAdded: true);
+    final mosque =
+        PlaceCandidate(placeId: 'm1', name: 'Masjid', location: km(120.3));
+    final r = await plan(haris,
+        dep: h(11),
+        driveKm: 300,
+        userStops: [tea],
+        routes: routes,
+        places: FakePlaceSearch(mosques: [mosque])) as Planned;
+    final s = r.stops.single;
+    expect(s.id, 'tea');
+    expect(s.type, StopType.tea);
+    expect(s.covers, [Prayer.dhuhr]);
+    expect(s.dwell, const Duration(minutes: 35));
+    expect(cov(r, Prayer.dhuhr).stopIndex, 0);
+    expect(routes.calls, 1); // extending a stop only re-times
+  });
+
+  test('no_mosque_falls_back_to_gas_station', () async {
+    final r = await plan([PrayerWindow(Prayer.asr, h(15), h(18))],
+        dep: h(14),
+        driveKm: 300,
+        places: FakePlaceSearch(everywhere: {'gas station'})) as Planned;
+    final s = r.stops.single;
+    expect(s.type, StopType.prayerStop);
+    expect(s.covers, [Prayer.asr]);
+    expect(cov(r, Prayer.asr).kind, CoverageKind.stop);
+    expect(r.notices, contains(contains('No mosque on route for Asr')));
+  });
+
+  test('nothing_found_is_atRisk', () async {
+    final r = await plan([PrayerWindow(Prayer.asr, h(15), h(18))],
+        dep: h(14), driveKm: 300, places: FakePlaceSearch());
+    expect(r, isA<Planned>());
+    final p = r as Planned;
+    expect(p.stops, isEmpty);
+    expect(cov(p, Prayer.asr).kind, CoverageKind.atRisk);
+    expect(cov(p, Prayer.asr).reason, isNotNull);
+  });
+
+  test('night_drive_crosses_fajr', () async {
+    final r = await plan([
+      PrayerWindow(Prayer.isha, h(20), h(4, 30, 2)),
+      PrayerWindow(Prayer.fajr, h(4, 30, 2), h(6, 0, 2)),
+    ], dep: h(22), driveKm: 540) as Planned;
+    final isha = cov(r, Prayer.isha), fajr = cov(r, Prayer.fajr);
+    expect(isha.kind, CoverageKind.stop);
+    expect(fajr.kind, CoverageKind.stop);
+    expect(r.timeline.arrivalAt(isha.stopIndex!), between(h(22), h(4, 10, 2)));
+    expect(r.timeline.arrivalAt(fajr.stopIndex!),
+        between(h(4, 30, 2), h(5, 40, 2)));
+  });
+
+  test('multi_day_two_dhuhrs', () async {
+    final r = await TripPlanner(
+      StraightRouteProvider(),
+      FakePlaceSearch(everywhere: {'mosque'}),
+      AdhanWindowSource(hanafi.params),
+      hanafi,
+    ).plan(TripRequest(origin: km(0), destination: km(1800), departure: h(7)))
+        as Planned;
+    final dhuhrs =
+        r.coverage.where((c) => c.window.prayer == Prayer.dhuhr).toList();
+    expect(dhuhrs, hasLength(2));
+    expect(dhuhrs[1].window.start.difference(dhuhrs[0].window.start).inHours,
+        greaterThan(20));
+    for (final d in dhuhrs) {
+      expect(d.kind, isIn([CoverageKind.stop, CoverageKind.destination]));
+    }
+  });
+
+  test('iteration_cap_marks_atRisk', () async {
+    final r = await plan(haris, dep: h(11), driveKm: 440, maxIterations: 1)
+        as Planned;
+    expect(r.stops, hasLength(1));
+    expect(cov(r, Prayer.dhuhr).kind, CoverageKind.stop);
+    expect(cov(r, Prayer.asr).kind, CoverageKind.atRisk);
+  });
+
+  test('stop_pushed_out_is_atRisk_not_restacked', () async {
+    // Real traffic makes the first leg 3 h slower than the timeline estimate.
+    final r =
+        await plan(haris, dep: h(11), driveKm: 440, routes: _SlowFirstLeg())
+            as Planned;
+    expect(cov(r, Prayer.dhuhr).kind, CoverageKind.atRisk);
+    expect(r.stops.where((s) => s.covers.contains(Prayer.dhuhr)), hasLength(1));
+  });
+}
+
+class _SlowFirstLeg extends StraightRouteProvider {
+  @override
+  Future<RouteResult> route(LatLng origin, LatLng destination, List<LatLng> via,
+      DateTime departureUtc) async {
+    final r = await super.route(origin, destination, via, departureUtc);
+    if (via.isEmpty) return r;
+    final l = r.legs.first;
+    return RouteResult([
+      Leg(l.points, l.duration + const Duration(hours: 3), l.distanceMeters),
+      ...r.legs.skip(1),
+    ]);
+  }
+}

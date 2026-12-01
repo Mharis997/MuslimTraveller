@@ -3,3 +3,4 @@ export 'src/ports.dart';
 export 'src/timeline.dart';
 export 'src/windows.dart';
 export 'src/settings.dart';
+export 'src/planner.dart';
