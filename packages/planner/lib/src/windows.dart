@@ -6,7 +6,9 @@ import 'timeline.dart';
 class PrayerWindow {
   final Prayer prayer;
   final DateTime start, end; // UTC, start < end
-  const PrayerWindow(this.prayer, this.start, this.end);
+  PrayerWindow(this.prayer, this.start, this.end)
+      : assert(start.isBefore(end), 'start must precede end'),
+        assert(start.isUtc && end.isUtc, 'times must be UTC');
 
   bool contains(DateTime t) => !t.isBefore(start) && t.isBefore(end);
 
@@ -19,6 +21,11 @@ enum IshaDeadline { fajr, midnight }
 abstract class WindowSource {
   /// The window containing [t] at [at], or null (e.g. sunrise to dhuhr).
   PrayerWindow? windowAt(LatLng at, DateTime t);
+
+  /// Window starts in [from, to) at [at]; lets sampling see windows shorter
+  /// than its step.
+  Iterable<DateTime> startsBetween(LatLng at, DateTime from, DateTime to) =>
+      const [];
 }
 
 /// Test helper: location-independent windows.
@@ -33,6 +40,12 @@ class FixedWindowSource implements WindowSource {
     }
     return null;
   }
+
+  @override
+  Iterable<DateTime> startsBetween(LatLng at, DateTime from, DateTime to) => [
+        for (final w in windows)
+          if (!w.start.isBefore(from) && w.start.isBefore(to)) w.start
+      ];
 }
 
 class AdhanWindowSource implements WindowSource {
@@ -40,57 +53,66 @@ class AdhanWindowSource implements WindowSource {
   final IshaDeadline ishaDeadline;
   AdhanWindowSource(this.params, {this.ishaDeadline = IshaDeadline.fajr});
 
-  @override
-  PrayerWindow? windowAt(LatLng at, DateTime t) {
-    final u = t.toUtc();
+  Iterable<PrayerWindow> _windows(LatLng at, DateTime u) sync* {
     final coords = adhan.Coordinates(at.lat, at.lng);
     // adhan reads y/m/d from a UTC date and returns UTC instants; trying
     // d-1..d+1 covers every longitude without needing time zones.
-    PrayerWindow? best;
     for (final off in [-1, 0, 1]) {
-      final day = DateTime.utc(u.year, u.month, u.day + off);
       final pt = adhan.PrayerTimes(
-          date: day, coordinates: coords, calculationParameters: params);
+          date: DateTime.utc(u.year, u.month, u.day + off),
+          coordinates: coords,
+          calculationParameters: params);
       final next = adhan.PrayerTimes(
           date: DateTime.utc(u.year, u.month, u.day + off + 1),
           coordinates: coords,
           calculationParameters: params);
-      // Polar-resolved days can put the deadline at or before isha; fall back
-      // to the next fajr, then the next sunrise, so isha is never empty.
-      final ishaEnd = [
-        if (ishaDeadline == IshaDeadline.midnight)
-          adhan.SunnahTimes(pt).middleOfTheNight
-        else
-          next.fajr,
-        next.fajr,
-        next.sunrise,
-      ].firstWhere((e) => e.isAfter(pt.isha), orElse: () => next.sunrise);
-      final ws = [
+      var ishaEnd = ishaDeadline == IshaDeadline.midnight
+          ? adhan.SunnahTimes(pt).middleOfTheNight
+          : next.fajr;
+      if (!ishaEnd.isAfter(pt.isha)) ishaEnd = next.fajr;
+      // Inconsistent polar data: a 1-minute window can't fit a stop, so the
+      // planner flags Isha at risk instead of us inventing a longer window.
+      if (!ishaEnd.isAfter(pt.isha)) {
+        ishaEnd = pt.isha.add(const Duration(minutes: 1));
+      }
+      for (final (p, s, e) in [
         (Prayer.fajr, pt.fajr, pt.sunrise),
         (Prayer.dhuhr, pt.dhuhr, pt.asr),
         (Prayer.asr, pt.asr, pt.maghrib),
         (Prayer.maghrib, pt.maghrib, pt.isha),
         (Prayer.isha, pt.isha, ishaEnd),
-      ];
-      for (final (p, s, e) in ws) {
-        final w = PrayerWindow(p, s.toUtc(), e.toUtc());
-        // Only polar-resolved data overlaps; the most recently begun window wins.
-        if (w.start.isBefore(w.end) &&
-            w.contains(u) &&
-            (best == null || w.start.isAfter(best.start))) {
-          best = w;
-        }
+      ]) {
+        if (s.isBefore(e)) yield PrayerWindow(p, s.toUtc(), e.toUtc());
+      }
+    }
+  }
+
+  @override
+  PrayerWindow? windowAt(LatLng at, DateTime t) {
+    final u = t.toUtc();
+    PrayerWindow? best;
+    for (final w in _windows(at, u)) {
+      // Only polar-resolved data overlaps; the most recently begun window wins.
+      if (w.contains(u) && (best == null || w.start.isAfter(best.start))) {
+        best = w;
       }
     }
     return best;
   }
+
+  @override
+  Iterable<DateTime> startsBetween(LatLng at, DateTime from, DateTime to) => [
+        for (final w in _windows(at, from.toUtc()))
+          if (!w.start.isBefore(from) && w.start.isBefore(to)) w.start
+      ];
 }
 
 List<PrayerWindow> windowsAlong(Timeline t, WindowSource src,
     {Duration step = const Duration(minutes: 5)}) {
+  assert(step > Duration.zero);
   const sameWindow = Duration(minutes: 30);
   final out = <PrayerWindow>[];
-  PrayerWindow? first, last;
+  PrayerWindow? first, last, prev; // prev: the previous sample's window
 
   void flush() {
     if (first == null) return;
@@ -106,24 +128,41 @@ List<PrayerWindow> windowsAlong(Timeline t, WindowSource src,
         start = prev.end;
       }
     }
+    // Only reachable with a window that begins before its predecessor does
+    // (inconsistent source data); dropping it keeps output ordered.
     if (start.isBefore(end)) out.add(PrayerWindow(first!.prayer, start, end));
-    first = last = null;
+    first = last = prev = null;
+  }
+
+  PrayerWindow? sample(DateTime s) {
+    final w = src.windowAt(t.positionAt(s), s);
+    if (w == null) {
+      flush();
+      prev = null;
+    } else {
+      if (first != null &&
+          (first!.prayer != w.prayer ||
+              w.start.difference(prev!.start).abs() >= sameWindow)) {
+        flush();
+      }
+      first ??= w;
+      last = prev = w;
+    }
+    return w;
   }
 
   final dep = t.departure.toUtc(), arr = t.arrival.toUtc();
   for (var s = dep;; s = s.add(step)) {
     if (s.isAfter(arr)) s = arr;
-    final w = src.windowAt(t.positionAt(s), s);
-    if (w == null) {
-      flush();
-    } else {
-      if (first != null &&
-          (first!.prayer != w.prayer ||
-              (w.start.difference(first!.start)).abs() >= sameWindow)) {
-        flush();
-      }
-      first ??= w;
-      last = w;
+    final next = s.add(step).isAfter(arr) ? arr : s.add(step);
+    var w = sample(s);
+    // Also probe each boundary inside the step so short windows aren't skipped.
+    while (w != null && w.end.isBefore(next) && w.end.isAfter(s)) {
+      w = sample(w.end);
+    }
+    final starts = src.startsBetween(t.positionAt(s), s, next).toList()..sort();
+    for (final b in starts) {
+      sample(b);
     }
     if (s == arr) break;
   }

@@ -31,8 +31,13 @@ void main() {
         const Duration(hours: 8));
     final ws = windowsAlong(tl, src);
     expect(ws.map((w) => w.prayer), [Prayer.dhuhr, Prayer.asr, Prayer.maghrib]);
-    expect(ws[0].start, h(12));
-    expect(ws[2].end, h(19, 30));
+    expect([
+      for (final w in ws) (w.start, w.end)
+    ], [
+      (h(12), h(15)),
+      (h(15), h(18)),
+      (h(18), h(19, 30)),
+    ]);
   });
 
   test('multi_day_trip_has_two_dhuhrs', () {
@@ -66,6 +71,11 @@ void main() {
     final ws = windowsAlong(tl, AdhanWindowSource(params));
     expectSane(ws);
     expect(ws.map((w) => w.prayer).toSet(), Prayer.values.toSet());
+    for (var i = 0; i + 1 < ws.length; i++) {
+      if (ws[i].prayer == Prayer.isha) {
+        expect(ws[i].end.isAfter(ws[i + 1].start), isFalse);
+      }
+    }
   });
 
   test('westward_drive_shifts_maghrib', () {
@@ -78,5 +88,54 @@ void main() {
     final moving = windowsAlong(line(a, b, dep, const Duration(hours: 6)), src)
         .firstWhere((w) => w.prayer == Prayer.maghrib);
     expect(moving.start.isAfter(here.start), isTrue);
+  });
+
+  test('midnight_option_respected', () {
+    const c = LatLng(24.86, 67.01);
+    final params = adhan.CalculationMethodParameters.karachi();
+    final src = AdhanWindowSource(params, ishaDeadline: IshaDeadline.midnight);
+    final day = DateTime.utc(2026, 3, 10);
+    final pt = adhan.PrayerTimes(
+        date: day,
+        coordinates: adhan.Coordinates(c.lat, c.lng),
+        calculationParameters: params);
+    final mid = adhan.SunnahTimes(pt).middleOfTheNight.toUtc();
+    expect(mid.isAfter(pt.isha), isTrue);
+    final w = src.windowAt(c, pt.isha.add(const Duration(minutes: 1)))!;
+    expect(w.prayer, Prayer.isha);
+    expect(w.end, mid);
+  });
+
+  test('midnight_before_isha_falls_back_to_fajr', () {
+    const c = LatLng(47.37, 8.54);
+    final params = adhan.CalculationMethodParameters.muslimWorldLeague();
+    params.highLatitudeRule =
+        adhan.HighLatitudeRule.recommended(adhan.Coordinates(c.lat, c.lng));
+    final src = AdhanWindowSource(params, ishaDeadline: IshaDeadline.midnight);
+    final co = adhan.Coordinates(c.lat, c.lng);
+    final pt = adhan.PrayerTimes(
+        date: DateTime.utc(2026, 6, 21),
+        coordinates: co,
+        calculationParameters: params);
+    final nextFajr = adhan.PrayerTimes(
+            date: DateTime.utc(2026, 6, 22),
+            coordinates: co,
+            calculationParameters: params)
+        .fajr
+        .toUtc();
+    expect(adhan.SunnahTimes(pt).middleOfTheNight.isAfter(pt.isha), isFalse);
+    final w = src.windowAt(c, pt.isha.add(const Duration(minutes: 1)))!;
+    expect(w.prayer, Prayer.isha);
+    expect(w.end, nextFajr);
+  });
+
+  test('drift_does_not_split_window', () {
+    final src = AdhanWindowSource(
+        adhan.CalculationMethodParameters.muslimWorldLeague());
+    final tl = line(const LatLng(40, 0), const LatLng(40, -12),
+        DateTime.utc(2026, 12, 20, 17), const Duration(hours: 12));
+    final ws = windowsAlong(tl, src);
+    expectSane(ws);
+    expect(ws.where((w) => w.prayer == Prayer.isha).length, 1);
   });
 }
