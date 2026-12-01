@@ -23,7 +23,8 @@ abstract class WindowSource {
   PrayerWindow? windowAt(LatLng at, DateTime t);
 
   /// Window starts in [from, to) at [at]; lets sampling see windows shorter
-  /// than its step.
+  /// than its step. Sources must override this to report windows shorter than
+  /// the sampling step, or `windowsAlong` can miss them.
   Iterable<DateTime> startsBetween(LatLng at, DateTime from, DateTime to) =>
       const [];
 }
@@ -112,10 +113,20 @@ List<PrayerWindow> windowsAlong(Timeline t, WindowSource src,
   assert(step > Duration.zero);
   const sameWindow = Duration(minutes: 30);
   final out = <PrayerWindow>[];
+  final rawStarts = <DateTime>[]; // raw start of each window in [out]
   PrayerWindow? first, last, prev; // prev: the previous sample's window
 
   void flush() {
     if (first == null) return;
+    // Inconsistent polar data can re-offer a prayer already emitted; the
+    // earlier (shorter) fragment stands.
+    for (var i = 0; i < out.length; i++) {
+      if (out[i].prayer == first!.prayer &&
+          rawStarts[i].difference(first!.start).abs() < sameWindow) {
+        first = last = prev = null;
+        return;
+      }
+    }
     var start = first!.start;
     final end = last!.end;
     // Windows come from slightly different places: stay disjoint by cutting
@@ -130,7 +141,10 @@ List<PrayerWindow> windowsAlong(Timeline t, WindowSource src,
     }
     // Only reachable with a window that begins before its predecessor does
     // (inconsistent source data); dropping it keeps output ordered.
-    if (start.isBefore(end)) out.add(PrayerWindow(first!.prayer, start, end));
+    if (start.isBefore(end)) {
+      out.add(PrayerWindow(first!.prayer, start, end));
+      rawStarts.add(first!.start);
+    }
     first = last = prev = null;
   }
 
@@ -138,7 +152,6 @@ List<PrayerWindow> windowsAlong(Timeline t, WindowSource src,
     final w = src.windowAt(t.positionAt(s), s);
     if (w == null) {
       flush();
-      prev = null;
     } else {
       if (first != null &&
           (first!.prayer != w.prayer ||
@@ -157,7 +170,7 @@ List<PrayerWindow> windowsAlong(Timeline t, WindowSource src,
     final next = s.add(step).isAfter(arr) ? arr : s.add(step);
     var w = sample(s);
     // Also probe each boundary inside the step so short windows aren't skipped.
-    while (w != null && w.end.isBefore(next) && w.end.isAfter(s)) {
+    while (w != null && w.end.isBefore(next)) {
       w = sample(w.end);
     }
     final starts = src.startsBetween(t.positionAt(s), s, next).toList()..sort();

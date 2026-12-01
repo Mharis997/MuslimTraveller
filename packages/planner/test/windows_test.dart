@@ -71,11 +71,33 @@ void main() {
     final ws = windowsAlong(tl, AdhanWindowSource(params));
     expectSane(ws);
     expect(ws.map((w) => w.prayer).toSet(), Prayer.values.toSet());
+    for (final p in Prayer.values) {
+      expect(ws.where((w) => w.prayer == p).length, 1, reason: '$p');
+    }
     for (var i = 0; i + 1 < ws.length; i++) {
       if (ws[i].prayer == Prayer.isha) {
         expect(ws[i].end.isAfter(ws[i + 1].start), isFalse);
       }
     }
+    // Check the source directly: windowsAlong's own cut-back would hide a
+    // too-long Isha.
+    final co = adhan.Coordinates(c.lat, c.lng);
+    final day = adhan.PrayerTimes(
+        date: DateTime.utc(2026, 6, 21),
+        coordinates: co,
+        calculationParameters: params);
+    final nextFajr = adhan.PrayerTimes(
+            date: DateTime.utc(2026, 6, 22),
+            coordinates: co,
+            calculationParameters: params)
+        .fajr
+        .toUtc();
+    final isha = day.isha.toUtc();
+    final w = AdhanWindowSource(params).windowAt(c, isha)!;
+    expect(w.prayer, Prayer.isha);
+    final cap = [nextFajr, isha.add(const Duration(minutes: 1))]
+        .reduce((a, b) => a.isAfter(b) ? a : b);
+    expect(w.end.isAfter(cap), isFalse);
   });
 
   test('westward_drive_shifts_maghrib', () {
