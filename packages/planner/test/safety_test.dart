@@ -59,6 +59,9 @@ void main() {
   test('past_departure_clamped', () async {
     final r = await planner(now: h(11)).plan(req(dep: h(9))) as Planned;
     expect(r.timeline.departure, h(11));
+    // p2b: a clock in local time still yields a UTC departure.
+    final local = await planner(now: h(11).toLocal()).plan(req(dep: h(9)));
+    expect((local as Planned).timeline.departure.isUtc, isTrue);
   });
 
   test('route_contract_violations_throw', () async {
