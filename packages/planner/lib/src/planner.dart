@@ -311,7 +311,15 @@ class TripPlanner {
       return NoPrayerAtRisk();
     }
     return Planned(
-        stops: List.unmodifiable(stops),
+        // Coverage is the source of truth: covers lists what each stop
+        // actually reaches in the final timeline.
+        stops: List.unmodifiable([
+          for (var i = 0; i < stops.length; i++)
+            stops[i].copyWith(covers: [
+              for (final c in coverage)
+                if (c.stopIndex == i) c.window.prayer
+            ])
+        ]),
         route: route,
         timeline: tl,
         coverage: coverage,
@@ -320,10 +328,8 @@ class TripPlanner {
 
   PrayerCoverage? _covered(
       PrayerWindow w, List<PrayerWindow> ws, Timeline tl, List<Stop> stops) {
-    if (!tl.arrival.isBefore(w.start) &&
-        !tl.arrival.add(settings.margin).isAfter(w.end)) {
-      return PrayerCoverage(w, CoverageKind.destination);
-    }
+    // A planned stop wins over the destination: a late-combined pair is
+    // prayed together at its stop even if the destination is reached in time.
     final pw = _partner(w, ws);
     for (var i = 0; i < stops.length; i++) {
       final x = stops[i];
@@ -337,6 +343,10 @@ class TripPlanner {
       if (_within(tl.arrivalAt(i), from, to.subtract(x.dwell))) {
         return PrayerCoverage(w, CoverageKind.stop, stopIndex: i);
       }
+    }
+    if (!tl.arrival.isBefore(w.start) &&
+        !tl.arrival.add(settings.margin).isAfter(w.end)) {
+      return PrayerCoverage(w, CoverageKind.destination);
     }
     return null;
   }

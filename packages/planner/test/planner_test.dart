@@ -305,7 +305,10 @@ void main() {
         await plan(haris, dep: h(11), driveKm: 440, routes: _SlowFirstLeg())
             as Planned;
     expect(cov(r, Prayer.dhuhr).kind, CoverageKind.atRisk);
-    expect(r.stops.where((s) => s.covers.contains(Prayer.dhuhr)), hasLength(1));
+    // I4: covers follows coverage, so the pushed-out stop no longer claims
+    // Dhuhr; and it wasn't restacked: it is the only stop covering nothing.
+    expect(r.stops.where((s) => s.covers.contains(Prayer.dhuhr)), isEmpty);
+    expect(r.stops.where((s) => s.covers.isEmpty), hasLength(1));
   });
 
   test('stale_already_prayed_is_ignored', () async {
