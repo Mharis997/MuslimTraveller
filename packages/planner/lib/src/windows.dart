@@ -178,15 +178,20 @@ class AdhanWindowSource implements WindowSource {
 /// disjoint, sampled every [step] (plus window boundaries in between).
 List<PrayerWindow> windowsAlong(Timeline t, WindowSource src,
         {Duration step = const Duration(minutes: 5)}) =>
-    windowsAlongChecked(t, src, step: step).windows;
+    _along(t, src, step, false).windows;
 
 /// [windowsAlong] plus R10's signal: `unreliable` is a window affected by
 /// inconsistent source data (out-of-order prayer times per
 /// [WindowSource.unreliableAt], or a window this function had to drop or cut
 /// back by more than position drift explains), else null.
 ({List<PrayerWindow> windows, PrayerWindow? unreliable}) windowsAlongChecked(
-    Timeline t, WindowSource src,
-    {Duration step = const Duration(minutes: 5)}) {
+        Timeline t, WindowSource src,
+        {Duration step = const Duration(minutes: 5)}) =>
+    _along(t, src, step, true);
+
+/// [check]: ask the source about unreliable days, which costs adhan time.
+({List<PrayerWindow> windows, PrayerWindow? unreliable}) _along(
+    Timeline t, WindowSource src, Duration step, bool check) {
   assert(step > Duration.zero);
   const sameWindow = Duration(minutes: 30);
   // Consecutive samples see a boundary from slightly different places; a
@@ -234,7 +239,7 @@ List<PrayerWindow> windowsAlong(Timeline t, WindowSource src,
 
   PrayerWindow? sample(DateTime s) {
     final at = t.positionAt(s);
-    unreliable ??= src.unreliableAt(at, s);
+    if (check) unreliable ??= src.unreliableAt(at, s);
     final w = src.windowAt(at, s);
     if (w == null) {
       flush();
