@@ -52,6 +52,13 @@ String _name(Prayer p) => p.name[0].toUpperCase() + p.name.substring(1);
 bool _within(DateTime t, DateTime from, DateTime to) =>
     !t.isBefore(from) && !t.isAfter(to);
 
+/// I5: whether a stay [a, d] and the window [from, to] overlap by at least
+/// [need], i.e. the prayer can start in [from, to - need] inside the stay.
+bool _fits(DateTime a, DateTime d, DateTime from, DateTime to, Duration need) {
+  final lo = a.isAfter(from) ? a : from, hi = d.isBefore(to) ? d : to;
+  return hi.difference(lo) >= need;
+}
+
 class TripPlanner {
   final RouteProvider routes;
   final PlaceSearch places;
@@ -148,15 +155,18 @@ class TripPlanner {
       // A user break inside the window, at or near a mosque: pray there.
       for (var i = 0; i < stops.length; i++) {
         final x = stops[i];
+        final a = tl.arrivalAt(i), d = tl.departureFrom(i);
+        final end = tw.end.subtract(s.margin);
+        // A break already long enough keeps its dwell; else it grows by need.
+        final add = _fits(a, d, tw.start, end, need) ? Duration.zero : need;
         if (x.userAdded &&
             !covers.any(x.covers.contains) &&
-            _within(tl.arrivalAt(i), tw.start,
-                tw.end.subtract(x.dwell + need + s.margin)) &&
+            _fits(a, d.add(add), tw.start, end, need) &&
             (await places.near('mosque', x.location, 500)).isNotEmpty) {
           stops[i] = x.copyWith(
               covers: [...x.covers, ...covers]
                 ..sort((a, b) => a.index.compareTo(b.index)),
-              dwell: x.dwell + need);
+              dwell: x.dwell + add);
           return null;
         }
       }
@@ -236,14 +246,16 @@ class TripPlanner {
           final (from, to) = _span(w, pw);
           for (var i = 0; i < stops.length && !done; i++) {
             final x = stops[i];
+            final a = tl.arrivalAt(i), d = tl.departureFrom(i);
+            final end = to.subtract(s.margin), need = s.combinedDwell;
+            final add = _fits(a, d, from, end, need) ? Duration.zero : extra;
             if (x.covers.contains(pw.prayer) &&
                 !x.covers.contains(w.prayer) &&
-                _within(tl.arrivalAt(i), from,
-                    to.subtract(x.dwell + extra + s.margin))) {
+                _fits(a, d.add(add), from, end, need)) {
               stops[i] = x.copyWith(
                   covers: [...x.covers, w.prayer]
                     ..sort((a, b) => a.index.compareTo(b.index)),
-                  dwell: x.dwell + extra);
+                  dwell: x.dwell + add);
               done = true;
             }
           }
@@ -336,11 +348,12 @@ class TripPlanner {
       if (!x.covers.contains(w.prayer)) continue;
       // R1: a combined stop may land anywhere in the pair's joint span, but
       // only when combining is on (I2): never trust a caller's covers.
-      final (from, to) =
-          settings.combine && pw != null && x.covers.contains(pw.prayer)
-              ? _span(w, pw)
-              : (w.start, w.end);
-      if (_within(tl.arrivalAt(i), from, to.subtract(x.dwell))) {
+      final both =
+          settings.combine && pw != null && x.covers.contains(pw.prayer);
+      final (from, to) = both ? _span(w, pw) : (w.start, w.end);
+      // I5: the prayer must fit inside both the stay and the window.
+      if (_fits(tl.arrivalAt(i), tl.departureFrom(i), from, to,
+          both ? settings.combinedDwell : settings.prayerDwell)) {
         return PrayerCoverage(w, CoverageKind.stop, stopIndex: i);
       }
     }

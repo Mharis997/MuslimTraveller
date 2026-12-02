@@ -273,23 +273,24 @@ void main() {
   });
 
   test('late_combine_falls_back_to_solo_stop', () async {
-    // The 5 extra combined minutes don't fit after the 40-min tea break at
-    // 16:42, but a solo Asr extension does (16:42 <= 18:00 - 75 min).
+    // The 40-min tea break at 17:22 has 23 min of Asr time before the
+    // margin (17:45): enough for Asr alone (20), not for the pair (25), and
+    // extending the stop doesn't add Asr time.
     final tea = Stop(
         id: 'tea',
         type: StopType.tea,
         name: 'Chai',
-        location: km(112),
+        location: km(152),
         dwell: const Duration(minutes: 40),
         userAdded: true);
     for (final st in [shafii, hanafi]) {
       final r = await plan(haris,
           dep: h(14, 50),
-          driveKm: 300,
+          driveKm: 200, // arrive 18:10: Maghrib at the destination
           settings: st,
           userStops: [tea],
           places: FakePlaceSearch(mosques: [
-            PlaceCandidate(placeId: 'm', name: 'Masjid', location: km(112.3))
+            PlaceCandidate(placeId: 'm', name: 'Masjid', location: km(152.3))
           ])) as Planned;
       expect(cov(r, Prayer.asr).kind, CoverageKind.stop,
           reason: '${st.madhab}');
@@ -355,6 +356,54 @@ void main() {
         places: FakePlaceSearch()) as Planned;
     expect(cov(r, Prayer.dhuhr).kind, CoverageKind.atRisk);
     expect(cov(r, Prayer.asr).kind, CoverageKind.stop);
+  });
+
+  test('long_lunch_hosts_dhuhr', () async {
+    // p4: a 110-min lunch at 13:00 next to a mosque; Dhuhr ends at 15:00.
+    final lunch = Stop(
+        id: 'lunch',
+        type: StopType.tea,
+        name: 'Lunch',
+        location: km(120),
+        dwell: const Duration(minutes: 110),
+        userAdded: true);
+    final r = await plan(haris,
+        dep: h(11),
+        driveKm: 200,
+        userStops: [lunch],
+        places: FakePlaceSearch(mosques: [
+          PlaceCandidate(placeId: 'm', name: 'Masjid', location: km(120.2))
+        ])) as Planned;
+    expect(cov(r, Prayer.dhuhr).kind, CoverageKind.stop);
+    expect(cov(r, Prayer.dhuhr).stopIndex, 0);
+    final s = r.stops.single;
+    expect(s.covers, [Prayer.dhuhr]);
+    expect(s.dwell, const Duration(minutes: 110)); // already long enough
+  });
+
+  test('overnight_hotel_hosts_maghrib_and_isha', () async {
+    // p4: arrive 17:00, sleep 13 h next to a mosque.
+    final hotel = Stop(
+        id: 'hotel',
+        type: StopType.tea,
+        name: 'Hotel',
+        location: km(360),
+        dwell: const Duration(hours: 13),
+        userAdded: true);
+    final r = await plan(
+        [
+          PrayerWindow(Prayer.maghrib, h(18), h(19, 30)),
+          PrayerWindow(Prayer.isha, h(19, 30), h(4, 30, 2)),
+        ],
+        dep: h(11),
+        driveKm: 600,
+        userStops: [hotel]) as Planned;
+    expect(cov(r, Prayer.maghrib).stopIndex, 0);
+    expect(cov(r, Prayer.isha).stopIndex, 0);
+    final s = r.stops.single;
+    expect(s.id, 'hotel');
+    expect(s.covers, [Prayer.maghrib, Prayer.isha]);
+    expect(s.dwell, const Duration(hours: 13));
   });
 }
 
