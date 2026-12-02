@@ -100,7 +100,10 @@ class Timeline {
 ```dart
 class PrayerWindow { final Prayer prayer; final DateTime start, end; } // UTC, start < end
 enum IshaDeadline { fajr, midnight }
-abstract class WindowSource { PrayerWindow? windowAt(LatLng at, DateTime t); } // window containing t, or null (e.g. sunrise→dhuhr)
+abstract class WindowSource {
+  PrayerWindow? windowAt(LatLng at, DateTime t); // window containing t, or null (e.g. sunrise→dhuhr)
+  Iterable<DateTime> startsBetween(LatLng at, DateTime from, DateTime to) => const []; // window starts in [from, to) at `at`
+}
 class AdhanWindowSource implements WindowSource {
   AdhanWindowSource(CalculationParameters params, {IshaDeadline ishaDeadline = IshaDeadline.fajr}); }
 class FixedWindowSource implements WindowSource { FixedWindowSource(List<PrayerWindow> windows); } // test helper, exported
