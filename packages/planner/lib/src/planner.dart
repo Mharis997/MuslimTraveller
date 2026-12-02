@@ -92,8 +92,8 @@ class TripPlanner {
     final s = settings;
     var stops = [...req.userStops];
     Future<RouteResult> reroute() async {
-      final r = await routes.route(
-          req.origin, req.destination, [for (final x in stops) x.location], dep);
+      final r = await routes.route(req.origin, req.destination,
+          [for (final x in stops) x.location], dep);
       // Release builds too: a broken adapter must not yield a wrong plan.
       if (r.legs.length != stops.length + 1) {
         throw PlannerException('route has ${r.legs.length} legs for '
@@ -109,6 +109,7 @@ class TripPlanner {
       }
       return r;
     }
+
     var route = await reroute();
     // Snapshots: later edits to [stops] must not leak into a built timeline.
     Timeline retime() => Timeline(route, List.unmodifiable(stops), dep);
@@ -285,7 +286,8 @@ class TripPlanner {
 
         changed = true;
         tried.addAll([for (final a in acted) (a, '')]);
-        if (stops.length != before) route = await reroute(); // a stop was inserted
+        // A stop was inserted: only then is a new route needed.
+        if (stops.length != before) route = await reroute();
         tl = retime();
         continue iterations;
       }
@@ -326,10 +328,12 @@ class TripPlanner {
     for (var i = 0; i < stops.length; i++) {
       final x = stops[i];
       if (!x.covers.contains(w.prayer)) continue;
-      // R1: a combined stop may land anywhere in the pair's joint span.
-      final (from, to) = pw != null && x.covers.contains(pw.prayer)
-          ? _span(w, pw)
-          : (w.start, w.end);
+      // R1: a combined stop may land anywhere in the pair's joint span, but
+      // only when combining is on (I2): never trust a caller's covers.
+      final (from, to) =
+          settings.combine && pw != null && x.covers.contains(pw.prayer)
+              ? _span(w, pw)
+              : (w.start, w.end);
       if (_within(tl.arrivalAt(i), from, to.subtract(x.dwell))) {
         return PrayerCoverage(w, CoverageKind.stop, stopIndex: i);
       }

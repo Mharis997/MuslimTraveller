@@ -335,6 +335,24 @@ void main() {
         dep: h(9), driveKm: 200, alreadyPrayed: {Prayer.dhuhr}, now: h(11, 30));
     expect(cov(notYet as Planned, Prayer.dhuhr).kind, CoverageKind.stop);
   });
+
+  test('combined_span_needs_combine_setting', () async {
+    // p1: Hanafi; a stop pre-marked for Dhuhr and Asr, reached at 16:00.
+    final pre = Stop(
+        id: 'm',
+        type: StopType.mosque,
+        name: 'Masjid (swapped)',
+        location: km(300),
+        dwell: const Duration(minutes: 25),
+        covers: [Prayer.dhuhr, Prayer.asr]);
+    final r = await plan(haris,
+        dep: h(11),
+        driveKm: 400,
+        userStops: [pre],
+        places: FakePlaceSearch()) as Planned;
+    expect(cov(r, Prayer.dhuhr).kind, CoverageKind.atRisk);
+    expect(cov(r, Prayer.asr).kind, CoverageKind.stop);
+  });
 }
 
 class _SlowFirstLeg extends StraightRouteProvider {
