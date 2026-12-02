@@ -2,13 +2,26 @@ import 'package:adhan_dart/adhan_dart.dart' as adhan;
 
 import 'windows.dart';
 
+/// The user's school of law: sets the Asr shadow factor and whether
+/// combining is on by default.
 enum Madhab2 { hanafi, shafii, maliki, hanbali }
 
+/// The user's planning settings. Use `TripPlanner.adhan` so that [params]
+/// and [ishaDeadline] are what the planner calculates with.
 class PlannerSettings {
+  /// adhan calculation parameters (method, madhab, high-latitude rules).
   final adhan.CalculationParameters params;
   final Madhab2 madhab;
+
+  /// Whether to combine Dhuhr+Asr and Maghrib+Isha while travelling (jam').
   final bool combine;
+
+  /// [prayerDwell]: a stop for one prayer; [combinedDwell]: for a combined
+  /// pair; [margin]: arrival safety margin before a window ends;
+  /// [detourCap]: the largest round-trip detour to a mosque.
   final Duration prayerDwell, combinedDwell, margin, detourCap;
+
+  /// Where the Isha window ends.
   final IshaDeadline ishaDeadline;
 
   const PlannerSettings({
@@ -65,6 +78,9 @@ const Map<String, adhan.CalculationParameters Function()> _byCountry = {
 adhan.CalculationParameters methodForCountry(String iso2) =>
     (_byCountry[iso2.trim().toUpperCase()] ?? _M.muslimWorldLeague)();
 
+/// Onboarding defaults: the country's method, [madhab]'s Asr, combining for
+/// non-Hanafi, aqrabYaum in polar regions, and adhan's recommended
+/// high-latitude rule when [lat] and [lng] are given.
 PlannerSettings defaultSettings({
   required String countryIso2,
   required Madhab2 madhab,

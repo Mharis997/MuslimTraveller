@@ -3,21 +3,28 @@ import 'package:adhan_dart/adhan_dart.dart' as adhan;
 import 'models.dart';
 import 'timeline.dart';
 
+/// The time a prayer may be prayed: [start] inclusive to [end] exclusive.
 class PrayerWindow {
   final Prayer prayer;
-  final DateTime start, end; // UTC, start < end
+
+  /// UTC, with start < end.
+  final DateTime start, end;
   PrayerWindow(this.prayer, this.start, this.end)
       : assert(start.isBefore(end), 'start must precede end'),
         assert(start.isUtc && end.isUtc, 'times must be UTC');
 
+  /// Whether [t] lies in [start, end).
   bool contains(DateTime t) => !t.isBefore(start) && t.isBefore(end);
 
   @override
   String toString() => 'PrayerWindow($prayer, $start, $end)';
 }
 
+/// Where the Isha window ends: next Fajr, or Islamic midnight (falling back
+/// to Fajr when midnight isn't after Isha).
 enum IshaDeadline { fajr, midnight }
 
+/// Port for prayer times. All times are UTC.
 abstract class WindowSource {
   /// The window containing [t] at [at], or null (e.g. sunrise to dhuhr).
   PrayerWindow? windowAt(LatLng at, DateTime t);
@@ -56,6 +63,8 @@ class FixedWindowSource implements WindowSource {
   PrayerWindow? unreliableAt(LatLng at, DateTime t) => null;
 }
 
+/// Prayer windows computed by adhan at each position. Prefer
+/// `TripPlanner.adhan`, which builds this from the planner's settings.
 class AdhanWindowSource implements WindowSource {
   final adhan.CalculationParameters params;
   final IshaDeadline ishaDeadline;
@@ -171,7 +180,7 @@ List<PrayerWindow> windowsAlong(Timeline t, WindowSource src,
         {Duration step = const Duration(minutes: 5)}) =>
     windowsAlongChecked(t, src, step: step).windows;
 
-/// [windowsAlong] plus R10's signal: [unreliable] is a window affected by
+/// [windowsAlong] plus R10's signal: `unreliable` is a window affected by
 /// inconsistent source data (out-of-order prayer times per
 /// [WindowSource.unreliableAt], or a window this function had to drop or cut
 /// back by more than position drift explains), else null.

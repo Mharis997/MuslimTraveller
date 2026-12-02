@@ -4,25 +4,45 @@ import 'settings.dart';
 import 'timeline.dart';
 import 'windows.dart';
 
+/// How a prayer is met: at a stop, at the destination, already prayed before
+/// the trip, or not at all (at risk).
 enum CoverageKind { stop, destination, alreadyPrayed, atRisk }
 
+/// How one prayer window on the trip is met. This is the source of truth:
+/// [Stop.covers] is derived from it.
 class PrayerCoverage {
   final PrayerWindow window;
   final CoverageKind kind;
+
+  /// For [CoverageKind.stop]: the index into [Planned.stops].
   final int? stopIndex;
+
+  /// For [CoverageKind.atRisk]: why, for the user. An extra atRisk entry with
+  /// [unreliableReason] means the trip's prayer times can't be trusted.
   final String? reason;
   const PrayerCoverage(this.window, this.kind, {this.stopIndex, this.reason});
 }
 
+/// The outcome of [TripPlanner.plan].
 sealed class PlanResult {}
 
+/// No stops were needed and every prayer is met at the destination or was
+/// already prayed. Never returned when any prayer is at risk, nor when
+/// prayer times are unreliable.
 class NoPrayerAtRisk extends PlanResult {}
 
+/// A plan with stops, or with at least one prayer at risk.
 class Planned extends PlanResult {
+  /// User and planned stops in route order; covers follows [coverage].
   final List<Stop> stops;
   final RouteResult route;
   final Timeline timeline;
+
+  /// One entry per prayer window on the trip, in time order, plus the
+  /// [unreliableReason] entry when that applies.
   final List<PrayerCoverage> coverage;
+
+  /// Messages for the user, e.g. a prayer stop used in place of a mosque.
   final List<String> notices;
   Planned({
     required this.stops,
@@ -33,6 +53,9 @@ class Planned extends PlanResult {
   });
 }
 
+/// Invalid input, a broken port contract, or a provider failure. Thrown
+/// instead of any result: a failed lookup must never look like "no prayer
+/// at risk".
 class PlannerException implements Exception {
   final String message;
   const PlannerException(this.message);
@@ -63,14 +86,22 @@ bool _fits(DateTime a, DateTime d, DateTime from, DateTime to, Duration need) {
   return hi.difference(lo) >= need;
 }
 
+/// Plans prayer stops for a trip (spec section 6).
 class TripPlanner {
   final RouteProvider routes;
   final PlaceSearch places;
   final WindowSource windows;
   final PlannerSettings settings;
+
+  /// The clock; its time is converted to UTC.
   final DateTime Function() now;
+
+  /// How many stops may be added or extended before the remaining prayers
+  /// are marked at risk ("Planning limit reached").
   final int maxIterations;
 
+  /// Prefer [TripPlanner.adhan]: here [windows] may disagree with
+  /// [settings].
   TripPlanner(this.routes, this.places, this.windows, this.settings,
       {DateTime Function()? now, this.maxIterations = 10})
       : now = now ?? (() => DateTime.now().toUtc());
@@ -90,6 +121,10 @@ class TripPlanner {
           now: now,
           maxIterations: maxIterations);
 
+  /// Plans [req]. A departure before [now] leaves now. Returns
+  /// [NoPrayerAtRisk] only when no stop was needed and every prayer is met
+  /// at the destination or already prayed; otherwise [Planned].
+  ///
   /// Throws [PlannerException] on invalid input and on any provider failure:
   /// a failed lookup must never look like "no prayer at risk".
   Future<PlanResult> plan(TripRequest req) async {

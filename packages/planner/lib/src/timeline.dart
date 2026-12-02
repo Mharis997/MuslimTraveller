@@ -3,13 +3,19 @@ import 'dart:math';
 import 'models.dart';
 import 'ports.dart';
 
+/// Where the vehicle is when, along a route with a dwell at each stop. All
+/// times are UTC.
 class Timeline {
   final RouteResult _route;
   final List<Stop> _stops;
+
+  /// When the trip starts (UTC).
   final DateTime departure;
   late final List<DateTime> _legStart; // driving start of each leg
   late final List<DateTime> _legEnd;
 
+  /// Throws [ArgumentError] unless the route has one leg more than [_stops]
+  /// and every leg has at least one point.
   Timeline(this._route, this._stops, DateTime departureUtc)
       : departure = departureUtc {
     if (_stops.length != _route.legs.length - 1) {
@@ -32,15 +38,23 @@ class Timeline {
     }
   }
 
+  /// Arrival at the destination.
   DateTime get arrival => _legEnd.last;
+
+  /// Arrival at stop [stopIndex].
   DateTime arrivalAt(int stopIndex) => _legEnd[stopIndex];
+
+  /// Departure from stop [stopIndex], after its dwell.
   DateTime departureFrom(int stopIndex) => _legStart[stopIndex + 1];
 
+  /// The whole route's points, legs joined.
   List<LatLng> get polyline => [
         for (var i = 0; i < _route.legs.length; i++)
           ..._route.legs[i].points.skip(i == 0 ? 0 : 1),
       ];
 
+  /// The vehicle's position at [t]: interpolated along a leg, at the stop
+  /// during a dwell, and clamped to origin/destination outside the trip.
   LatLng positionAt(DateTime t) {
     final legs = _route.legs;
     if (!t.isAfter(departure)) return legs.first.points.first;
@@ -61,6 +75,7 @@ class Timeline {
     return legs.last.points.last;
   }
 
+  /// When the vehicle passes the route point nearest [p].
   DateTime timeAtNearest(LatLng p) {
     var best = double.infinity;
     var bestTime = departure;
