@@ -30,13 +30,14 @@ Future<PlanResult> plan(
   Set<Prayer> alreadyPrayed = const {},
   int maxIterations = 10,
   StraightRouteProvider? routes,
+  DateTime? now,
 }) =>
     TripPlanner(
       routes ?? StraightRouteProvider(),
       places ?? FakePlaceSearch(everywhere: {'mosque'}),
       FixedWindowSource(windows),
       settings ?? hanafi,
-      now: () => h(0), // before every test departure: no clamping
+      now: () => now ?? h(0), // default: before every departure, no clamping
       maxIterations: maxIterations,
     ).plan(TripRequest(
       origin: km(0),
@@ -95,7 +96,10 @@ void main() {
 
   test('already_prayed_skips_current', () async {
     final r = await plan(haris,
-        dep: h(12, 30), driveKm: 149, alreadyPrayed: {Prayer.dhuhr});
+        dep: h(12, 30),
+        driveKm: 149,
+        alreadyPrayed: {Prayer.dhuhr},
+        now: h(12, 30));
     expect(r, isA<NoPrayerAtRisk>());
     // Control: without the checkbox, 14:59 + margin misses Dhuhr.
     expect(await plan(haris, dep: h(12, 30), driveKm: 149), isA<Planned>());
@@ -168,6 +172,7 @@ void main() {
       FakePlaceSearch(everywhere: {'mosque'}),
       AdhanWindowSource(hanafi.params),
       hanafi,
+      now: () => h(0), // the wall clock would clamp the June departure
     ).plan(TripRequest(origin: km(0), destination: km(1800), departure: h(7)))
         as Planned;
     final dhuhrs =
@@ -247,18 +252,23 @@ void main() {
         dep: h(13),
         driveKm: 180,
         settings: shafii,
-        alreadyPrayed: {Prayer.dhuhr, Prayer.asr});
+        alreadyPrayed: {Prayer.dhuhr, Prayer.asr},
+        now: h(13));
     expect(r, isA<NoPrayerAtRisk>());
     // Arriving 18:10 puts Asr out of reach of the destination: only R9 skips it.
     final late = await plan(haris,
         dep: h(13),
         driveKm: 310,
         settings: shafii,
-        alreadyPrayed: {Prayer.dhuhr, Prayer.asr});
+        alreadyPrayed: {Prayer.dhuhr, Prayer.asr},
+        now: h(13));
     expect(late, isA<NoPrayerAtRisk>());
     // Hanafi doesn't combine, so Asr can't have been prayed at 13:00.
     final hanafiLate = await plan(haris,
-        dep: h(13), driveKm: 310, alreadyPrayed: {Prayer.dhuhr, Prayer.asr});
+        dep: h(13),
+        driveKm: 310,
+        alreadyPrayed: {Prayer.dhuhr, Prayer.asr},
+        now: h(13));
     expect(hanafiLate, isA<Planned>());
   });
 
@@ -296,6 +306,34 @@ void main() {
             as Planned;
     expect(cov(r, Prayer.dhuhr).kind, CoverageKind.atRisk);
     expect(r.stops.where((s) => s.covers.contains(Prayer.dhuhr)), hasLength(1));
+  });
+
+  test('stale_already_prayed_is_ignored', () async {
+    // p6: Dhuhr ticked at 13:00 on day 1 says nothing about day 2's Dhuhr.
+    final ws = [
+      for (final d in [1, 2]) ...[
+        PrayerWindow(Prayer.dhuhr, h(12, 0, d), h(15, 0, d)),
+        PrayerWindow(Prayer.asr, h(15, 0, d), h(18, 0, d)),
+      ]
+    ];
+    final r = await plan(ws,
+        dep: h(12, 30, 2),
+        driveKm: 149,
+        alreadyPrayed: {Prayer.dhuhr},
+        now: h(13));
+    expect(r, isA<Planned>());
+    expect(cov(r as Planned, Prayer.dhuhr).kind,
+        isIn([CoverageKind.stop, CoverageKind.atRisk]));
+  });
+
+  test('past_departure_clamp_with_already_prayed', () async {
+    // Departure 09:00 is clamped to now; Dhuhr is open at 12:30, not at 11:30.
+    final open = await plan(haris,
+        dep: h(9), driveKm: 200, alreadyPrayed: {Prayer.dhuhr}, now: h(12, 30));
+    expect(open, isA<NoPrayerAtRisk>());
+    final notYet = await plan(haris,
+        dep: h(9), driveKm: 200, alreadyPrayed: {Prayer.dhuhr}, now: h(11, 30));
+    expect(cov(notYet as Planned, Prayer.dhuhr).kind, CoverageKind.stop);
   });
 }
 

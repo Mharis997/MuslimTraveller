@@ -73,10 +73,10 @@ class TripPlanner {
     if (distanceMeters(req.origin, req.destination) < 50) {
       throw const PlannerException('origin equals destination');
     }
-    final n = now();
+    final n = now().toUtc();
     final dep = req.departure.isBefore(n) ? n : req.departure;
     try {
-      return await _plan(req, dep);
+      return await _plan(req, dep, n);
     } on PlannerException {
       rethrow;
     } catch (e) {
@@ -84,7 +84,8 @@ class TripPlanner {
     }
   }
 
-  Future<PlanResult> _plan(TripRequest req, DateTime dep) async {
+  /// [n] is the planning time: alreadyPrayed only covers windows open then.
+  Future<PlanResult> _plan(TripRequest req, DateTime dep, DateTime n) async {
     final s = settings;
     var stops = [...req.userStops];
     Future<RouteResult> reroute() => routes.route(
@@ -100,13 +101,13 @@ class TripPlanner {
 
     bool prayed(PrayerWindow w, List<PrayerWindow> ws) {
       if (!req.alreadyPrayed.contains(w.prayer)) return false;
-      if (!w.start.isAfter(dep)) return true;
+      if (!w.start.isAfter(n)) return true;
       // R9: the later prayer of a pair already prayed early with its partner.
       final pw = _partner(w, ws);
       return s.combine &&
           pw != null &&
           pw.start.isBefore(w.start) &&
-          !pw.start.isAfter(dep) &&
+          !pw.start.isAfter(n) &&
           req.alreadyPrayed.contains(pw.prayer);
     }
 
@@ -204,7 +205,7 @@ class TripPlanner {
           risks.add((w, 'The planned stop no longer reaches $p in time'));
           continue;
         }
-        final n = stops.length;
+        final before = stops.length;
         final pw = s.combine ? _partner(w, ws) : null;
         final acted = [w];
 
@@ -265,7 +266,7 @@ class TripPlanner {
 
         changed = true;
         tried.addAll([for (final a in acted) (a, '')]);
-        if (stops.length != n) route = await reroute(); // a stop was inserted
+        if (stops.length != before) route = await reroute(); // a stop was inserted
         tl = retime();
         continue iterations;
       }
