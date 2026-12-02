@@ -12,7 +12,15 @@ class Timeline {
 
   Timeline(this._route, this._stops, DateTime departureUtc)
       : departure = departureUtc {
-    assert(_stops.length == _route.legs.length - 1);
+    if (_stops.length != _route.legs.length - 1) {
+      throw ArgumentError('${_route.legs.length} legs for ${_stops.length} '
+          'stops; a route needs one leg more than it has stops');
+    }
+    for (var i = 0; i < _route.legs.length; i++) {
+      if (_route.legs[i].points.isEmpty) {
+        throw ArgumentError('leg $i has no points');
+      }
+    }
     var t = departureUtc;
     _legStart = [];
     _legEnd = [];

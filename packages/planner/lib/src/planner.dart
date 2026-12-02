@@ -73,6 +73,9 @@ class TripPlanner {
     if (distanceMeters(req.origin, req.destination) < 50) {
       throw const PlannerException('origin equals destination');
     }
+    if (req.userStops.any((x) => x.dwell.isNegative)) {
+      throw const PlannerException('stop dwell must not be negative');
+    }
     final n = now().toUtc();
     final dep = req.departure.isBefore(n) ? n : req.departure;
     try {
@@ -88,8 +91,24 @@ class TripPlanner {
   Future<PlanResult> _plan(TripRequest req, DateTime dep, DateTime n) async {
     final s = settings;
     var stops = [...req.userStops];
-    Future<RouteResult> reroute() => routes.route(
-        req.origin, req.destination, [for (final x in stops) x.location], dep);
+    Future<RouteResult> reroute() async {
+      final r = await routes.route(
+          req.origin, req.destination, [for (final x in stops) x.location], dep);
+      // Release builds too: a broken adapter must not yield a wrong plan.
+      if (r.legs.length != stops.length + 1) {
+        throw PlannerException('route has ${r.legs.length} legs for '
+            '${stops.length} stops; expected ${stops.length + 1}');
+      }
+      for (final l in r.legs) {
+        if (l.points.isEmpty) {
+          throw const PlannerException('route leg has no points');
+        }
+        if (l.duration.isNegative) {
+          throw const PlannerException('route leg has a negative duration');
+        }
+      }
+      return r;
+    }
     var route = await reroute();
     // Snapshots: later edits to [stops] must not leak into a built timeline.
     Timeline retime() => Timeline(route, List.unmodifiable(stops), dep);
