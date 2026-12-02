@@ -434,6 +434,56 @@ void main() {
     final isha = cov(r, Prayer.isha);
     expect(isha.window.end.difference(mid).inMinutes.abs(), lessThan(5));
   });
+
+  test('polar_trips_report_unreliable_times', () async {
+    // p7: Tromsø -> Narvik in January (polar night) and July (midnight sun).
+    const tromso = LatLng(69.65, 18.96), narvik = LatLng(68.44, 17.43);
+    const reason = 'Prayer times are unreliable at this latitude';
+    final s = defaultSettings(
+        countryIso2: 'NO',
+        madhab: Madhab2.shafii,
+        lat: tromso.lat,
+        lng: tromso.lng);
+    var flagged = 0;
+    for (final month in [1, 7]) {
+      for (var hour = 0; hour < 24; hour += 3) {
+        final dep = DateTime.utc(2026, month, 15, hour);
+        final r = await TripPlanner.adhan(
+            StraightRouteProvider(), FakePlaceSearch(), s,
+            now: () =>
+                DateTime.utc(2026)).plan(
+            TripRequest(origin: tromso, destination: narvik, departure: dep));
+        final tl = Timeline(
+            await StraightRouteProvider().route(tromso, narvik, [], dep),
+            const [],
+            dep);
+        if (windowsAlongChecked(tl, AdhanWindowSource(s.params)).unreliable ==
+            null) {
+          continue;
+        }
+        flagged++;
+        expect(r, isA<Planned>(), reason: '$dep');
+        expect((r as Planned).coverage.map((c) => c.reason), contains(reason),
+            reason: '$dep');
+      }
+    }
+    expect(flagged, greaterThan(0));
+    // p7's example: every day looks ordered, but polar-resolved times jump
+    // between places and coarse sampling saw no window at all.
+    for (final m in Madhab2.values) {
+      const a = LatLng(69.78, 20.80), b = LatLng(70.35, 26.10);
+      final r = await TripPlanner.adhan(
+          StraightRouteProvider(),
+          FakePlaceSearch(),
+          defaultSettings(countryIso2: 'NO', madhab: m, lat: a.lat, lng: a.lng),
+          now: () =>
+              DateTime.utc(2026)).plan(TripRequest(
+          origin: a,
+          destination: b,
+          departure: DateTime.utc(2026, 6, 22, 23, 54)));
+      expect((r as Planned).coverage.map((c) => c.reason), contains(reason));
+    }
+  });
 }
 
 class _SlowFirstLeg extends StraightRouteProvider {

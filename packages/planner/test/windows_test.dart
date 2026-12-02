@@ -160,4 +160,22 @@ void main() {
     expectSane(ws);
     expect(ws.where((w) => w.prayer == Prayer.isha).length, 1);
   });
+
+  test('unreliable_days_are_flagged', () {
+    final polar = adhan.CalculationMethodParameters.muslimWorldLeague()
+      ..polarCircleResolution = adhan.PolarCircleResolution.aqrabYaum;
+    const tromso = LatLng(69.65, 18.96);
+    final t = DateTime.utc(2026, 6, 21, 12);
+    final w = AdhanWindowSource(polar).unreliableAt(tromso, t);
+    expect(w, isNotNull);
+    expect(
+        AdhanWindowSource(adhan.CalculationMethodParameters.karachi())
+            .unreliableAt(const LatLng(24.86, 67.01), t),
+        isNull);
+    expect(FixedWindowSource([w!]).unreliableAt(tromso, t), isNull);
+    final r = windowsAlongChecked(
+        line(tromso, tromso, t, const Duration(hours: 4)),
+        AdhanWindowSource(polar));
+    expect(r.unreliable, isNotNull);
+  });
 }

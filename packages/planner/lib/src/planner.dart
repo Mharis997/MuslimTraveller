@@ -47,6 +47,10 @@ const _pair = {
   Prayer.isha: Prayer.maghrib,
 };
 
+/// The reason of the extra atRisk coverage added when the window source's
+/// prayer times are inconsistent somewhere on the trip (R10).
+const unreliableReason = 'Prayer times are unreliable at this latitude';
+
 String _name(Prayer p) => p.name[0].toUpperCase() + p.name.substring(1);
 
 bool _within(DateTime t, DateTime from, DateTime to) =>
@@ -321,7 +325,7 @@ class TripPlanner {
       break; // every window is covered or marked at risk
     }
 
-    final ws = windowsAlong(tl, windows);
+    final (windows: ws, :unreliable) = windowsAlongChecked(tl, windows);
     final coverage = [
       for (final w in ws)
         prayed(w, ws)
@@ -330,6 +334,10 @@ class TripPlanner {
                 PrayerCoverage(w, CoverageKind.atRisk,
                     reason: riskOf(w) ??
                         'No planned stop reaches ${_name(w.prayer)} in time'),
+      // R10: windows may be missing, so never claim that nothing is at risk.
+      if (unreliable != null)
+        PrayerCoverage(unreliable, CoverageKind.atRisk,
+            reason: unreliableReason),
     ];
     if (!changed &&
         coverage.every((c) =>
