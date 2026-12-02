@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:adhan_dart/adhan_dart.dart' as adhan;
 import 'package:planner/planner.dart';
 import 'package:test/test.dart';
 
@@ -404,6 +405,34 @@ void main() {
     expect(s.id, 'hotel');
     expect(s.covers, [Prayer.maghrib, Prayer.isha]);
     expect(s.dwell, const Duration(hours: 13));
+  });
+
+  test('adhan_factory_uses_settings_isha_deadline', () async {
+    const karachi = LatLng(24.86, 67.01);
+    final params = adhan.CalculationMethodParameters.karachi();
+    final settings = PlannerSettings(
+        params: params,
+        madhab: Madhab2.hanafi,
+        combine: false,
+        ishaDeadline: IshaDeadline.midnight);
+    final mid = adhan.SunnahTimes(adhan.PrayerTimes(
+            date: DateTime.utc(2026, 3, 10),
+            coordinates: adhan.Coordinates(karachi.lat, karachi.lng),
+            calculationParameters: params))
+        .middleOfTheNight
+        .toUtc();
+    // A 3-hour drive across midnight: Isha must end there, not at Fajr.
+    final r = await TripPlanner.adhan(
+      StraightRouteProvider(),
+      FakePlaceSearch(everywhere: {'mosque'}),
+      settings,
+      now: () => DateTime.utc(2026),
+    ).plan(TripRequest(
+        origin: karachi,
+        destination: LatLng(karachi.lat, karachi.lng + 1.8),
+        departure: mid.subtract(const Duration(hours: 1)))) as Planned;
+    final isha = cov(r, Prayer.isha);
+    expect(isha.window.end.difference(mid).inMinutes.abs(), lessThan(5));
   });
 }
 

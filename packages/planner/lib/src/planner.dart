@@ -71,6 +71,21 @@ class TripPlanner {
       {DateTime Function()? now, this.maxIterations = 10})
       : now = now ?? (() => DateTime.now().toUtc());
 
+  /// A planner whose prayer times come from [settings]: its calculation
+  /// parameters and Isha deadline. Prefer this over the default constructor,
+  /// which lets a [WindowSource] disagree with [settings].
+  factory TripPlanner.adhan(
+          RouteProvider routes, PlaceSearch places, PlannerSettings settings,
+          {DateTime Function()? now, int maxIterations = 10}) =>
+      TripPlanner(
+          routes,
+          places,
+          AdhanWindowSource(settings.params,
+              ishaDeadline: settings.ishaDeadline),
+          settings,
+          now: now,
+          maxIterations: maxIterations);
+
   /// Throws [PlannerException] on invalid input and on any provider failure:
   /// a failed lookup must never look like "no prayer at risk".
   Future<PlanResult> plan(TripRequest req) async {
