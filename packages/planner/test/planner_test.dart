@@ -192,6 +192,7 @@ void main() {
     expect(r.stops, hasLength(1));
     expect(cov(r, Prayer.dhuhr).kind, CoverageKind.stop);
     expect(cov(r, Prayer.asr).kind, CoverageKind.atRisk);
+    expect(cov(r, Prayer.asr).reason, startsWith('Planning limit reached'));
   });
 
   test('late_combine_dhuhr_asr', () async {

@@ -242,6 +242,7 @@ class TripPlanner {
       return null;
     }
 
+    var capped = true; // until the loop finds nothing left to do
     iterations:
     for (var it = 0; it < maxIterations; it++) {
       final ws = windowsAlong(tl, windows);
@@ -322,7 +323,8 @@ class TripPlanner {
         tl = retime();
         continue iterations;
       }
-      break; // every window is covered or marked at risk
+      capped = false; // every window is covered or marked at risk
+      break;
     }
 
     final (windows: ws, :unreliable) = windowsAlongChecked(tl, windows);
@@ -333,7 +335,11 @@ class TripPlanner {
             : _covered(w, ws, tl, stops) ??
                 PrayerCoverage(w, CoverageKind.atRisk,
                     reason: riskOf(w) ??
-                        'No planned stop reaches ${_name(w.prayer)} in time'),
+                        (capped
+                            ? 'Planning limit reached before '
+                                '${_name(w.prayer)} could be planned'
+                            : 'No planned stop reaches ${_name(w.prayer)} '
+                                'in time')),
       // R10: windows may be missing, so never claim that nothing is at risk.
       if (unreliable != null)
         PrayerCoverage(unreliable, CoverageKind.atRisk,
