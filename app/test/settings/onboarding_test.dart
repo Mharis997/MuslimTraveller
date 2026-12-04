@@ -1,6 +1,8 @@
 import 'dart:async';
 
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:muslim_traveller/settings/onboarding_screen.dart';
 import 'package:muslim_traveller/settings/settings_store.dart';
@@ -10,6 +12,30 @@ import 'package:planner/planner.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../fakes.dart';
+
+/// Permission must be requested; the fix never arrives.
+class NoFixGeolocator extends GeolocatorPlatform {
+  NoFixGeolocator([this.dialog = Duration.zero]);
+  final Duration dialog; // how long the user takes to answer the dialog
+
+  @override
+  Future<LocationPermission> checkPermission() async =>
+      LocationPermission.denied;
+
+  @override
+  Future<LocationPermission> requestPermission() =>
+      Future.delayed(dialog, () => LocationPermission.whileInUse);
+
+  @override
+  Future<Position> getCurrentPosition({LocationSettings? locationSettings}) =>
+      Completer<Position>().future;
+}
+
+void useGeolocator(GeolocatorPlatform g) {
+  final before = GeolocatorPlatform.instance;
+  GeolocatorPlatform.instance = g;
+  addTearDown(() => GeolocatorPlatform.instance = before);
+}
 
 Future<SettingsStore> pump(
   WidgetTester t,
@@ -53,12 +79,24 @@ void main() {
     expect(find.byType(EditScreen), findsOneWidget);
   });
 
+  test('location_timeout_excludes_permission_dialog', () {
+    useGeolocator(NoFixGeolocator(const Duration(seconds: 30)));
+    fakeAsync((fa) {
+      Object? error;
+      currentPosition().catchError((Object e) {
+        error = e;
+        return const LatLng(0, 0);
+      });
+      fa.elapse(const Duration(seconds: 39)); // 30 s dialog + 9 s waiting
+      expect(error, isNull);
+      fa.elapse(const Duration(seconds: 2));
+      expect(error, isA<TimeoutException>());
+    });
+  });
+
   testWidgets('onboarding_location_timeout', (t) async {
-    final store = await pump(
-      t,
-      () => Completer<String>().future,
-      settle: false,
-    );
+    useGeolocator(NoFixGeolocator());
+    final store = await pump(t, detectCountryFromGps, settle: false);
     await t.pump(const Duration(seconds: 11));
     await t.pumpAndSettle();
     expect(find.text(S.countryNotDetected), findsOneWidget);

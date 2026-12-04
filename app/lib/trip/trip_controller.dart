@@ -69,24 +69,37 @@ class TripController extends ChangeNotifier {
   PlanState _state = Idle();
   PlanResult? _last; // for diffNotices
   int _ids = 0;
+  int _rev = 0; // bumped by every input edit; a plan for older inputs is stale
   final List<Stop> userStops = [];
-  final Set<Prayer> alreadyPrayed = {};
+  final Set<Prayer> _prayed = {};
+  DateTime? _prayedWindow; // start of the window open when a box was ticked
+
+  @visibleForTesting
+  PlanResult? get last => _last;
+
+  /// Ticks for the window open now; they expire when that window closes.
+  Set<Prayer> get alreadyPrayed {
+    if (_prayed.isNotEmpty && _openWindow()?.start != _prayedWindow) {
+      _prayed.clear();
+    }
+    return Set.unmodifiable(_prayed);
+  }
 
   NamedPlace? get origin => _origin;
   // A new origin or destination is a new trip: no diff against the old plan.
-  set origin(NamedPlace? v) => _edit(() {
+  set origin(NamedPlace? v) => _input(() {
     _origin = v;
     _last = null;
   });
   NamedPlace? get destination => _destination;
-  set destination(NamedPlace? v) => _edit(() {
+  set destination(NamedPlace? v) => _input(() {
     _destination = v;
     _last = null;
   });
 
   /// UTC.
   DateTime get departure => _departure;
-  set departure(DateTime v) => _edit(() => _departure = v.toUtc());
+  set departure(DateTime v) => _input(() => _departure = v.toUtc());
   PlanState get state => _state;
   set state(PlanState v) => _edit(() => _state = v);
 
@@ -95,18 +108,25 @@ class TripController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void _input(void Function() f) {
+    _rev++;
+    _edit(f);
+  }
+
   bool get canPlan =>
       origin != null && destination != null && state is! Planning;
 
   /// The prayer whose window is open now at the origin.
-  Prayer? get currentPrayer {
+  Prayer? get currentPrayer => _openWindow()?.prayer;
+
+  PrayerWindow? _openWindow() {
     final o = origin;
     if (o == null) return null;
     final s = settings();
     return AdhanWindowSource(
       s.params,
       ishaDeadline: s.ishaDeadline,
-    ).windowAt(o.location, now())?.prayer;
+    ).windowAt(o.location, now());
   }
 
   /// The later prayer that may be prayed with [currentPrayer] (jam' taqdim).
@@ -123,17 +143,20 @@ class TripController extends ChangeNotifier {
     final l = locate;
     if (l == null || origin != null) return;
     try {
-      final at = await l().timeout(const Duration(seconds: 10));
+      // locate bounds its own wait (see currentPosition).
+      final at = await l();
       origin ??= NamedPlace(S.currentLocation, at);
     } catch (_) {} // denied or GPS off: the user searches instead
   }
 
-  void setPrayed(Prayer p, bool v) => _edit(() {
+  void setPrayed(Prayer p, bool v) => _input(() {
+    alreadyPrayed; // drop ticks from an earlier window first
     if (v) {
-      alreadyPrayed.add(p);
+      _prayed.add(p);
+      _prayedWindow = _openWindow()?.start;
     } else {
-      alreadyPrayed.remove(p);
-      if (p == currentPrayer) alreadyPrayed.remove(combinablePartner);
+      _prayed.remove(p);
+      if (p == currentPrayer) _prayed.remove(combinablePartner);
     }
   });
 
@@ -144,7 +167,7 @@ class TripController extends ChangeNotifier {
         _ => settings().prayerDwell,
       });
 
-  void _add(int at, NamedPlace p, StopType type, Duration dwell) => _edit(() {
+  void _add(int at, NamedPlace p, StopType type, Duration dwell) => _input(() {
     userStops.insert(
       at,
       Stop(
@@ -159,9 +182,9 @@ class TripController extends ChangeNotifier {
   });
 
   void removeStop(String id) =>
-      _edit(() => userStops.removeWhere((s) => s.id == id));
+      _input(() => userStops.removeWhere((s) => s.id == id));
 
-  void setDwell(String id, Duration d) => _edit(() {
+  void setDwell(String id, Duration d) => _input(() {
     final i = userStops.indexWhere((s) => s.id == id);
     if (i >= 0) userStops[i] = userStops[i].copyWith(dwell: d);
   });
@@ -187,6 +210,7 @@ class TripController extends ChangeNotifier {
     final o = origin, d = destination;
     if (o == null || d == null || state is Planning) return;
     state = Planning();
+    final rev = _rev;
     try {
       final r = await planner().plan(
         TripRequest(
@@ -197,18 +221,23 @@ class TripController extends ChangeNotifier {
           alreadyPrayed: {...alreadyPrayed},
         ),
       );
+      if (rev != _rev) {
+        state = Idle(); // the inputs changed while planning
+        return;
+      }
       final notices = diffNotices(_last, r);
       _last = r;
       state = r is Planned ? Done(r, notices) : NoRisk();
     } catch (e) {
       // Any failure, never NoRisk: a failed lookup must not read as safe.
-      state = Failed(errorText(e));
+      state = rev != _rev ? Idle() : Failed(errorText(e));
     }
   }
 
   /// Replaces [planned] with [alt] as the user's own mosque stop, in route
   /// order, and plans again.
   Future<void> swapMosque(Stop planned, PlaceCandidate alt) async {
+    if (state is Planning) return;
     final last = _last;
     final at = last is Planned
         ? last.stops
@@ -217,7 +246,7 @@ class TripController extends ChangeNotifier {
               .length
         : userStops.length;
     _add(
-      at,
+      at > userStops.length ? userStops.length : at,
       NamedPlace(alt.name, alt.location),
       StopType.mosque,
       settings().prayerDwell,

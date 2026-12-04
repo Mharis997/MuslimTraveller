@@ -47,6 +47,8 @@ class _EditScreenState extends State<EditScreen> {
     final s = c.state;
     if (identical(s, _seen) || !mounted) return;
     _seen = s;
+    // Never pop up over Settings or the overview.
+    if (ModalRoute.of(context)?.isCurrent != true) return;
     if (s is NoRisk) {
       showDialog<void>(
         context: context,

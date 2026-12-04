@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:muslim_traveller/google/google_api.dart';
 import 'package:muslim_traveller/trip/trip_controller.dart';
@@ -24,8 +26,8 @@ PlaceCandidate mosque(String id, double f) =>
     PlaceCandidate(placeId: id, name: id, location: along(f));
 
 /// Fixed windows so the trip's prayers don't depend on adhan.
-(TripController, FakePlaces, List<int>) fixed() {
-  final r = FakeRoutes(), p = FakePlaces();
+(TripController, FakePlaces, List<int>) fixed([FakeRoutes? routes]) {
+  final r = routes ?? FakeRoutes(), p = FakePlaces();
   p.along['mosque'] = [mosque('M1', 0.28), mosque('M2', 0.30)];
   p.nearby = [mosque('Near', 0.95)];
   final built = [0];
@@ -124,5 +126,56 @@ void main() {
     expect(c.userStops.last.dwell, const Duration(minutes: 20));
     expect(built[0], before + 1);
     expect(c.state, isA<Done>());
+  });
+
+  test('edit_during_planning_drops_stale_result', () async {
+    final r = FakeRoutes();
+    final (c, _, _) = fixed(r);
+    await c.plan();
+    final first = c.last;
+    expect(first, isA<Planned>());
+    r.gate = Completer<void>();
+    final planning = c.plan();
+    expect(c.state, isA<Planning>());
+    await c.swapMosque(
+      (first! as Planned).stops.first,
+      mosque('M2', 0.30),
+    ); // ignored while planning
+    expect(c.userStops, isEmpty);
+    c.departure = t0.add(const Duration(hours: 1));
+    r.gate!.complete();
+    await planning;
+    expect(c.state, isA<Idle>());
+    expect(identical(c.last, first), true);
+  });
+
+  test('already_prayed_expires_with_its_window', () async {
+    var clock = t0; // ~13:00 PKT, inside Dhuhr
+    final r = FakeRoutes(), p = FakePlaces();
+    final c =
+        TripController(
+            planner: () => TripPlanner.adhan(r, p, hanafi, now: () => clock),
+            routes: r,
+            places: p,
+            searchText: p.search,
+            settings: () => hanafi,
+            now: () => clock,
+          )
+          ..origin = a
+          ..destination = b;
+    expect(c.currentPrayer, Prayer.dhuhr);
+    c.setPrayed(Prayer.dhuhr, true);
+    CoverageKind dhuhr() => (c.state as Done).plan.coverage
+        .firstWhere((x) => x.window.prayer == Prayer.dhuhr)
+        .kind;
+    await c.plan();
+    // Dhuhr ticked and Asr met at the destination: nothing at risk.
+    expect(c.state, isA<NoRisk>());
+
+    clock = t0.add(const Duration(hours: 24)); // Dhuhr again, the next day
+    expect(c.currentPrayer, Prayer.dhuhr);
+    expect(c.alreadyPrayed, isEmpty);
+    await c.plan();
+    expect(dhuhr(), isNot(CoverageKind.alreadyPrayed));
   });
 }

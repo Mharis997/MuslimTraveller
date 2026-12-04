@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:muslim_traveller/trip/trip_controller.dart';
 import 'package:planner/planner.dart';
 
@@ -5,6 +7,9 @@ import 'package:planner/planner.dart';
 class FakeRoutes implements RouteProvider {
   int calls = 0;
   Object? error;
+
+  /// When set, every route waits for it.
+  Completer<void>? gate;
 
   @override
   Future<RouteResult> route(
@@ -14,6 +19,7 @@ class FakeRoutes implements RouteProvider {
     DateTime departureUtc,
   ) async {
     calls++;
+    await gate?.future;
     if (error != null) throw error!;
     final pts = [origin, ...via, destination];
     return RouteResult([

@@ -9,7 +9,8 @@ import '../trip/trip_controller.dart';
 import 'settings_screen.dart';
 import 'settings_store.dart';
 
-/// The device position; throws when permission is denied or GPS is off.
+/// The device position; throws when permission is denied, GPS is off, or no
+/// fix arrives within 10 s. The permission dialog itself is not timed.
 Future<LatLng> currentPosition() async {
   var perm = await Geolocator.checkPermission();
   if (perm == LocationPermission.denied) {
@@ -19,17 +20,21 @@ Future<LatLng> currentPosition() async {
       perm == LocationPermission.deniedForever) {
     throw Exception('location permission denied');
   }
-  final pos = await Geolocator.getCurrentPosition();
+  final pos = await Geolocator.getCurrentPosition().timeout(
+    const Duration(seconds: 10),
+  );
   return LatLng(pos.latitude, pos.longitude);
 }
 
 /// Throws on any failure; the screen falls back to '' (Muslim World League).
 Future<String> detectCountryFromGps() async {
   final at = await currentPosition();
-  final code = (await Geocoding().placemarkFromCoordinates(
-    at.lat,
-    at.lng,
-  )).first.isoCountryCode;
+  final code =
+      (await Geocoding()
+              .placemarkFromCoordinates(at.lat, at.lng)
+              .timeout(const Duration(seconds: 10)))
+          .first
+          .isoCountryCode;
   if (code == null || code.isEmpty) throw Exception('no country code');
   return code;
 }
@@ -65,7 +70,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   Future<void> _detect() async {
     String code;
     try {
-      code = await widget.detectCountry().timeout(const Duration(seconds: 10));
+      code = await widget.detectCountry(); // bounds its own waits
     } catch (_) {
       code = '';
       _failed = true;
