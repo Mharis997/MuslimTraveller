@@ -85,16 +85,15 @@ class _EditScreenState extends State<EditScreen> {
       }, initial: initial);
 
   Future<void> _pickDeparture() async {
+    final n = c.now().toLocal();
+    final today = DateTime(n.year, n.month, n.day);
     final d = c.departure.toLocal();
     final day = await showDatePicker(
       context: context,
-      initialDate: d,
-      firstDate: DateTime(
-        c.now().toLocal().year,
-        c.now().toLocal().month,
-        c.now().toLocal().day,
-      ),
-      lastDate: d.add(const Duration(days: 365)),
+      // Departure can predate today if the app stayed alive overnight.
+      initialDate: d.isBefore(today) ? today : d,
+      firstDate: today,
+      lastDate: today.add(const Duration(days: 365)),
     );
     if (day == null || !mounted) return;
     final time = await showTimePicker(

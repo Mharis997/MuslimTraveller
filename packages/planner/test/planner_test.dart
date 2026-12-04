@@ -280,7 +280,7 @@ void main() {
         alreadyPrayed: {Prayer.dhuhr, Prayer.asr},
         now: h(13));
     expect(r, isA<NoPrayerAtRisk>());
-    // Arriving 18:10 puts Asr out of reach of the destination: only R15 skips it.
+    // Arriving 18:10 puts Asr out of reach of the destination: only R9 skips it.
     final late = await plan(haris,
         dep: h(13),
         driveKm: 310,
