@@ -22,6 +22,7 @@ abstract final class S {
   static const ishaDeadlineLabel = 'Isha ends at';
   static const ishaFajr = 'Fajr';
   static const ishaMidnight = 'Islamic midnight';
+  static const countryNone = '-';
   static const countryLabel = 'Country';
   static const continueLabel = 'Continue';
 }

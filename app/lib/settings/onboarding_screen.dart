@@ -44,6 +44,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   Madhab2 _madhab = Madhab2.hanafi;
   String? _country; // null while detecting
   bool _failed = false;
+  bool _saving = false;
   late final Future<void> _detected = _detect();
 
   @override
@@ -55,7 +56,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   Future<void> _detect() async {
     String code;
     try {
-      code = await widget.detectCountry();
+      code = await widget.detectCountry().timeout(const Duration(seconds: 10));
     } catch (_) {
       code = '';
       _failed = true;
@@ -64,6 +65,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   Future<void> _continue() async {
+    setState(() => _saving = true);
     await _detected;
     await widget.store.save(
       widget.store.value.copyWith(
@@ -120,7 +122,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           ],
           const SizedBox(height: 16),
           FilledButton(
-            onPressed: _continue,
+            onPressed: _saving ? null : _continue,
             child: const Text(S.continueLabel),
           ),
         ],

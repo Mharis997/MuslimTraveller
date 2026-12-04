@@ -87,8 +87,10 @@ class AppSettings {
         // Re-apply what defaultSettings set on the country's params.
         : (factory()
             ..madhab = base.params.madhab
-            ..polarCircleResolution = base.params.polarCircleResolution
-            ..highLatitudeRule = base.params.highLatitudeRule);
+            ..polarCircleResolution = base.params.polarCircleResolution);
+    if (factory != null && at != null) {
+      params.highLatitudeRule = base.params.highLatitudeRule;
+    }
     return PlannerSettings(
       params: params,
       madhab: madhab,
@@ -165,12 +167,13 @@ class SettingsStore extends ChangeNotifier {
 
   Future<void> save(AppSettings s) async {
     _value = s;
-    await _prefs.setBool('onboarded', s.onboarded);
     await _prefs.setString('country', s.countryIso2);
     await _prefs.setString('madhab', s.madhab.name);
     await _setOrRemove('methodOverride', s.methodOverride);
     await _setOrRemove('combineOverride', s.combineOverride);
     await _prefs.setString('ishaDeadline', s.ishaDeadline.name);
+    // Last, so a partial write never leaves onboarded=true with stale answers.
+    await _prefs.setBool('onboarded', s.onboarded);
     notifyListeners();
   }
 

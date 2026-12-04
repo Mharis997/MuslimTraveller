@@ -42,6 +42,19 @@ void main() {
     expect((await SettingsStore.load()).value, const AppSettings());
   });
 
+  test('override_reapplies_madhab', () {
+    final p = const AppSettings(
+      madhab: Madhab2.hanafi,
+      methodOverride: 'muslimWorldLeague',
+    ).toPlanner();
+    expect(p.params.madhab, adhan.Madhab.hanafi);
+  });
+
+  test('method_map_is_consistent', () {
+    methodFactories.forEach((k, f) => expect(f().method.name, k));
+    expect(methodFactories.length, adhan.CalculationMethod.values.length - 1);
+  });
+
   test('to_planner_applies_overrides', () {
     const s = AppSettings(
       countryIso2: 'PK',

@@ -29,7 +29,9 @@ class SettingsScreen extends StatelessWidget {
           children: [
             ListTile(
               title: const Text(S.countryLabel),
-              subtitle: Text(s.countryIso2.isEmpty ? '-' : s.countryIso2),
+              subtitle: Text(
+                s.countryIso2.isEmpty ? S.countryNone : s.countryIso2,
+              ),
             ),
             ListTile(
               title: const Text(S.methodLabel),
