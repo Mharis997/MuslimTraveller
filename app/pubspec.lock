@@ -2,7 +2,7 @@
 # See https://dart.dev/tools/pub/glossary#lockfile
 packages:
   adhan_dart:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: adhan_dart
       sha256: a8424f263da0d9fbe81529d14ca442cf227307616526f0a6330e5375ebbd1246
