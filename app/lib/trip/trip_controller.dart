@@ -181,6 +181,9 @@ class TripController extends ChangeNotifier {
     );
   });
 
+  /// The planner settings changed: a plan still running used the old ones.
+  void settingsChanged() => _input(() {});
+
   void removeStop(String id) =>
       _input(() => userStops.removeWhere((s) => s.id == id));
 

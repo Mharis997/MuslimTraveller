@@ -27,6 +27,7 @@ Future<void> main() async {
     settings: settings,
     locate: currentPosition,
   );
+  store.addListener(trip.settingsChanged);
   runApp(MuslimTravellerApp(store: store, trip: trip));
 }
 

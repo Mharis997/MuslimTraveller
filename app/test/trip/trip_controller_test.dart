@@ -149,6 +149,22 @@ void main() {
     expect(identical(c.last, first), true);
   });
 
+  test('settings_change_during_planning_drops_stale_result', () async {
+    final r = FakeRoutes();
+    final (c, _, _) = fixed(r);
+    await c.plan();
+    final first = c.last;
+    expect(first, isA<Planned>());
+    r.gate = Completer<void>();
+    final planning = c.plan();
+    expect(c.state, isA<Planning>());
+    c.settingsChanged();
+    r.gate!.complete();
+    await planning;
+    expect(c.state, isA<Idle>());
+    expect(identical(c.last, first), true);
+  });
+
   test('already_prayed_expires_with_its_window', () async {
     var clock = t0; // ~13:00 PKT, inside Dhuhr
     final r = FakeRoutes(), p = FakePlaces();
