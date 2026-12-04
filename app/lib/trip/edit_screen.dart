@@ -29,11 +29,12 @@ class EditScreen extends StatefulWidget {
 
 class _EditScreenState extends State<EditScreen> {
   TripController get c => widget.controller;
-  late PlanState _seen = c.state;
+  late PlanState _seen;
 
   @override
   void initState() {
     super.initState();
+    _seen = c.state;
     c.addListener(_onChange);
     c.locateOrigin();
   }

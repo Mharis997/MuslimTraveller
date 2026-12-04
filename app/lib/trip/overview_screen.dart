@@ -35,11 +35,12 @@ class _OverviewScreenState extends State<OverviewScreen> {
   TripController get c => widget.controller;
   late Planned _plan = widget.plan;
   late List<String> _notices = widget.notices;
-  late PlanState _seen = c.state;
+  late PlanState _seen;
 
   @override
   void initState() {
     super.initState();
+    _seen = c.state;
     c.addListener(_onChange);
   }
 
@@ -61,6 +62,8 @@ class _OverviewScreenState extends State<OverviewScreen> {
         });
       case Planning() || Failed():
         setState(() {});
+      case NoRisk() || Idle() when ModalRoute.of(context)?.isCurrent != true:
+        setState(() {}); // never pop or dialog from under another route
       case NoRisk():
         await showDialog<void>(
           context: context,
@@ -74,11 +77,14 @@ class _OverviewScreenState extends State<OverviewScreen> {
             ],
           ),
         );
-        if (mounted) Navigator.of(context).pop();
+        if (mounted) await Navigator.of(context).maybePop();
       case Idle():
-        Navigator.of(context).pop();
+        await Navigator.of(context).maybePop();
     }
   }
+
+  bool _swappable(Stop s) =>
+      s.type == StopType.mosque && s.alternatives.isNotEmpty;
 
   Future<void> _swap(Stop s) async {
     final alt = await showModalBottomSheet<PlaceCandidate>(
@@ -118,17 +124,17 @@ class _OverviewScreenState extends State<OverviewScreen> {
   @override
   Widget build(BuildContext context) {
     final state = c.state, p = _plan, tl = p.timeline;
-    final busy = state is Planning || state is Failed;
+    final busy = state is! Done;
     final error = Theme.of(context).colorScheme.error;
     return Scaffold(
       appBar: AppBar(title: const Text(S.overviewTitle)),
       body: switch (state) {
-        Planning() => const Center(child: CircularProgressIndicator()),
         Failed(:final message) => Padding(
           padding: const EdgeInsets.all(16),
           child: Text(S.couldntPlan(message), style: TextStyle(color: error)),
         ),
-        _ => Column(
+        // Only Done has a current plan: anything else must not show one.
+        Done() => Column(
           children: [
             SizedBox(height: 240, child: widget.mapBuilder(p)),
             Expanded(
@@ -150,13 +156,10 @@ class _OverviewScreenState extends State<OverviewScreen> {
                         '${S.stopType(s.type)} · '
                         '${hhmm(tl.arrivalAt(i))}–${hhmm(tl.departureFrom(i))}',
                       ),
-                      trailing: s.alternatives.isEmpty
-                          ? null
-                          : const Icon(Icons.swap_horiz),
-                      onTap:
-                          s.type == StopType.mosque && s.alternatives.isNotEmpty
-                          ? () => _swap(s)
+                      trailing: _swappable(s)
+                          ? const Icon(Icons.swap_horiz)
                           : null,
+                      onTap: _swappable(s) ? () => _swap(s) : null,
                     ),
                   const ListTile(title: Text(S.prayersHeader)),
                   for (final cov in p.coverage)
@@ -172,6 +175,7 @@ class _OverviewScreenState extends State<OverviewScreen> {
             ),
           ],
         ),
+        _ => const Center(child: CircularProgressIndicator()),
       },
       persistentFooterButtons: [
         OutlinedButton(
@@ -197,6 +201,7 @@ gm.Marker _marker(String id, LatLng at, double hue) => gm.Marker(
 
 Widget _googleMap(Planned p) {
   final line = p.timeline.polyline;
+  if (line.isEmpty) return const SizedBox();
   double lo(double Function(LatLng) f) =>
       line.map(f).reduce((a, b) => a < b ? a : b);
   double hi(double Function(LatLng) f) =>

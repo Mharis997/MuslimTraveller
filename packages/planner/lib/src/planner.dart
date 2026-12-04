@@ -216,7 +216,10 @@ class TripPlanner {
         if (x.userAdded &&
             !covers.any(x.covers.contains) &&
             _fits(a, d.add(add), tw.start, end, need) &&
-            (await places.near('mosque', x.location, 500)).isNotEmpty) {
+            // The user chose this mosque; Google may type it only as a
+            // place_of_worship, so don't ask whether a mosque is near.
+            (x.type == StopType.mosque ||
+                (await places.near('mosque', x.location, 500)).isNotEmpty)) {
           stops[i] = x.copyWith(
               covers: [...x.covers, ...covers]
                 ..sort((a, b) => a.index.compareTo(b.index)),

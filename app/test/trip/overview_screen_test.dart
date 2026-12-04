@@ -23,11 +23,8 @@ PrayerWindow w(Prayer p, int h1, int m1, int h2, int m2) => PrayerWindow(
   DateTime.utc(2026, 6, 1, h1, m1),
   DateTime.utc(2026, 6, 1, h2, m2),
 );
-// Asr needs a stop (M1, alternative M2); Maghrib is met at the destination.
-final windows = FixedWindowSource([
-  w(Prayer.asr, 9, 0, 10, 30),
-  w(Prayer.maghrib, 12, 0, 13, 20),
-]);
+// The trip's windows, reset by trip(); a test may clear them to get NoRisk.
+var windows = <PrayerWindow>[];
 PlaceCandidate mosque(String id, double f) =>
     PlaceCandidate(placeId: id, name: id, location: along(f));
 
@@ -36,10 +33,18 @@ Widget stubMap(Planned _) => const SizedBox(height: 100);
 (TripController, FakeRoutes) trip() {
   final r = FakeRoutes(), p = FakePlaces();
   p.along['mosque'] = [mosque('M1', 0.28), mosque('M2', 0.30)];
-  p.nearby = [mosque('M2', 0.30)]; // a swapped-in mosque is a real mosque
+  // Asr needs a stop (M1, alternative M2); Maghrib is met at the destination.
+  windows = [w(Prayer.asr, 9, 0, 10, 30), w(Prayer.maghrib, 12, 0, 13, 20)];
+  // p.nearby stays empty: a swapped-in mosque counts without near() (R9).
   final c =
       TripController(
-          planner: () => TripPlanner(r, p, windows, hanafi, now: () => t0),
+          planner: () => TripPlanner(
+            r,
+            p,
+            FixedWindowSource(List.of(windows)),
+            hanafi,
+            now: () => t0,
+          ),
           routes: r,
           places: p,
           searchText: p.search,
@@ -225,5 +230,60 @@ void main() {
       find.byType(OverviewScreen),
       findsOneWidget,
     ); // Edit didn't push again
+  });
+
+  testWidgets('failed_state_hides_plan', (t) async {
+    final (c, _, d) = await planned();
+    await show(t, overview(c, d.plan));
+    final s = d.plan.stops.single;
+    expect(find.text(s.name), findsOneWidget);
+    c.state = Failed('boom');
+    await t.pump();
+    expect(find.text("Couldn't plan the trip: boom"), findsOneWidget);
+    expect(find.text(s.name), findsNothing);
+  });
+
+  testWidgets('swap_no_risk_dialog_returns_to_edit', (t) async {
+    final (c, _) = trip();
+    await showEdit(t, c);
+    await t.tap(find.text(S.planTrip));
+    await t.pumpAndSettle();
+    final old = (c.state as Done).plan.stops.single;
+    await t.tap(find.text(old.name));
+    await t.pumpAndSettle();
+    windows.clear(); // the re-plan finds no prayer on the trip
+    await t.tap(find.text(old.alternatives.first.name));
+    // A spinner animates behind the dialog, so the tree never settles.
+    for (var i = 0; i < 10; i++) {
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    expect(c.state, isA<NoRisk>());
+    expect(find.text(S.noRisk), findsOneWidget);
+    await t.tap(find.text(S.ok));
+    await t.pumpAndSettle();
+    expect(find.text(S.noRisk), findsNothing);
+    expect(find.byType(OverviewScreen), findsNothing);
+    expect(find.text(S.planTrip), findsOneWidget);
+  });
+
+  testWidgets('input_change_while_swapping_pops_to_edit', (t) async {
+    final (c, r) = trip();
+    await showEdit(t, c);
+    await t.tap(find.text(S.planTrip));
+    await t.pumpAndSettle();
+    final old = (c.state as Done).plan.stops.single;
+    await t.tap(find.text(old.name));
+    await t.pumpAndSettle();
+    r.gate = Completer<void>();
+    await t.tap(find.text(old.alternatives.first.name));
+    await t.pump();
+    await t.pump(const Duration(seconds: 1)); // the sheet closes
+    expect(c.state, isA<Planning>());
+    c.departure = DateTime.utc(2026, 6, 1, 9); // the plan is now stale
+    r.gate!.complete();
+    await t.pumpAndSettle();
+    expect(c.state, isA<Idle>());
+    expect(find.byType(OverviewScreen), findsNothing);
+    expect(find.text(S.planTrip), findsOneWidget);
   });
 }

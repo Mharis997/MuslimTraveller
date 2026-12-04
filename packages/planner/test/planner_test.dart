@@ -132,6 +132,29 @@ void main() {
     expect(routes.calls, 1); // extending a stop only re-times
   });
 
+  test('user_mosque_trusted_without_near', () async {
+    // R9: Google may type a mosque only as place_of_worship.
+    final chosen = Stop(
+        id: 'mine',
+        type: StopType.mosque,
+        name: 'My masjid',
+        location: km(120), // reached at 13:00; near() finds nothing here
+        dwell: const Duration(minutes: 20),
+        userAdded: true);
+    final r = await plan([PrayerWindow(Prayer.dhuhr, h(12), h(15))],
+        dep: h(11),
+        driveKm: 300,
+        userStops: [chosen],
+        // A planner mosque near the 12:10 target, 50 km from the user's.
+        places: FakePlaceSearch(mosques: [
+          PlaceCandidate(placeId: 'm1', name: 'Masjid', location: km(70))
+        ])) as Planned;
+    final s = r.stops.single;
+    expect(s.id, 'mine');
+    expect(s.covers, [Prayer.dhuhr]);
+    expect(cov(r, Prayer.dhuhr).stopIndex, 0);
+  });
+
   test('no_mosque_falls_back_to_gas_station', () async {
     final r = await plan([PrayerWindow(Prayer.asr, h(15), h(18))],
         dep: h(14),
