@@ -40,6 +40,7 @@ jobs:
         working-directory: app
         env:
           MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
+        # do not add -v: dart-defines (incl. the key) are logged base64-encoded and unmasked
         run: >
           flutter build apk --release
           --dart-define=MAPS_API_KEY="$MAPS_API_KEY"
@@ -48,3 +49,4 @@ jobs:
         with:
           name: muslim-traveller-apk
           path: app/build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 7
