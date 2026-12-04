@@ -59,4 +59,16 @@ abstract final class S {
   static const searchHint = 'Search places';
   static const noPlacesFound = 'No places found';
   static String searchFailed(String m) => 'Search failed: $m';
+
+  static const overviewTitle = 'Your trip';
+  static const stopsHeader = 'Stops';
+  static const prayersHeader = 'Prayers';
+  static const chooseMosque = 'Choose another mosque';
+  static const edit = 'Edit';
+  static const accept = 'Accept';
+  static const mapsFailed = 'Couldn\'t open Google Maps';
+  static String atStop(String name) => 'At $name';
+  static const atDestination = 'At destination';
+  static const prayedBefore = 'Already prayed';
+  static String atRisk(String reason) => 'At risk: $reason';
 }

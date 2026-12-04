@@ -1,0 +1,229 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:muslim_traveller/google/google_api.dart';
+import 'package:muslim_traveller/settings/settings_store.dart';
+import 'package:muslim_traveller/strings.dart';
+import 'package:muslim_traveller/trip/edit_screen.dart';
+import 'package:muslim_traveller/trip/format.dart';
+import 'package:muslim_traveller/trip/overview_screen.dart';
+import 'package:muslim_traveller/trip/trip_controller.dart';
+import 'package:planner/planner.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../fakes.dart';
+
+// A 250 km drive due north from Karachi: 250 min at the fakes' 60 km/h.
+LatLng along(double f) => LatLng(24.86 + 2.25 * f, 67.01);
+final t0 = DateTime.utc(2026, 6, 1, 8);
+final hanafi = defaultSettings(countryIso2: 'PK', madhab: Madhab2.hanafi);
+PrayerWindow w(Prayer p, int h1, int m1, int h2, int m2) => PrayerWindow(
+  p,
+  DateTime.utc(2026, 6, 1, h1, m1),
+  DateTime.utc(2026, 6, 1, h2, m2),
+);
+// Asr needs a stop (M1, alternative M2); Maghrib is met at the destination.
+final windows = FixedWindowSource([
+  w(Prayer.asr, 9, 0, 10, 30),
+  w(Prayer.maghrib, 12, 0, 13, 20),
+]);
+PlaceCandidate mosque(String id, double f) =>
+    PlaceCandidate(placeId: id, name: id, location: along(f));
+
+Widget stubMap(Planned _) => const SizedBox(height: 100);
+
+(TripController, FakeRoutes) trip() {
+  final r = FakeRoutes(), p = FakePlaces();
+  p.along['mosque'] = [mosque('M1', 0.28), mosque('M2', 0.30)];
+  p.nearby = [mosque('M2', 0.30)]; // a swapped-in mosque is a real mosque
+  final c =
+      TripController(
+          planner: () => TripPlanner(r, p, windows, hanafi, now: () => t0),
+          routes: r,
+          places: p,
+          searchText: p.search,
+          settings: () => hanafi,
+          now: () => t0,
+        )
+        ..origin = NamedPlace('A', along(0))
+        ..destination = NamedPlace('B', along(1));
+  return (c, r);
+}
+
+Future<(TripController, FakeRoutes, Done)> planned() async {
+  final (c, r) = trip();
+  await c.plan();
+  return (c, r, c.state as Done);
+}
+
+Future<void> show(WidgetTester t, Widget home) async {
+  t.view.physicalSize = const Size(2400, 6000); // room for every row
+  addTearDown(t.view.reset);
+  await t.pumpWidget(MaterialApp(home: home));
+}
+
+OverviewScreen overview(
+  TripController c,
+  Planned plan, {
+  List<String> notices = const [],
+  Future<bool> Function(Uri)? launch,
+}) => OverviewScreen(
+  plan: plan,
+  notices: notices,
+  controller: c,
+  mapBuilder: stubMap,
+  launch: launch,
+);
+
+/// Edit, which pushes a stub-map overview when planning is done.
+Future<void> showEdit(WidgetTester t, TripController c) async {
+  SharedPreferences.setMockInitialValues({'onboarded': true});
+  final store = await SettingsStore.load();
+  await show(
+    t,
+    EditScreen(
+      store: store,
+      controller: c,
+      onPlanned: (ctx, d) => Navigator.of(ctx)
+          .push(MaterialPageRoute<void>(builder: (_) => overview(c, d.plan))),
+    ),
+  );
+}
+
+void main() {
+  testWidgets('overview_renders_timeline_and_coverage', (t) async {
+    final (c, _, d) = await planned();
+    await show(t, overview(c, d.plan));
+    final s = d.plan.stops.single;
+    expect(s.type, StopType.mosque);
+    expect(find.text(s.name), findsOneWidget);
+    final tl = d.plan.timeline;
+    expect(find.textContaining(hhmm(tl.arrivalAt(0))), findsOneWidget);
+    expect(find.textContaining(hhmm(tl.departureFrom(0))), findsOneWidget);
+    expect(d.plan.coverage, hasLength(2));
+    expect(find.text('Asr'), findsOneWidget);
+    expect(find.text('At ${s.name}'), findsOneWidget);
+    expect(find.text('Maghrib'), findsOneWidget);
+    expect(find.text('At destination'), findsOneWidget);
+  });
+
+  testWidgets('notices_banner_shown', (t) async {
+    final (c, _, d) = await planned();
+    await show(t, overview(c, d.plan, notices: ['Maghrib now at Tea']));
+    expect(find.text('Maghrib now at Tea'), findsOneWidget);
+  });
+
+  testWidgets('swap_offers_alternatives', (t) async {
+    final (c, _, d) = await planned();
+    await show(t, overview(c, d.plan));
+    final s = d.plan.stops.single, alt = s.alternatives.first;
+    await t.tap(find.text(s.name));
+    await t.pumpAndSettle();
+    expect(find.text(alt.name), findsOneWidget);
+    await t.tap(find.text(alt.name));
+    await t.pumpAndSettle();
+    expect(c.userStops.single.name, alt.name);
+    expect(c.userStops.single.type, StopType.mosque);
+  });
+
+  testWidgets('accept_launches_maps_to_first_stop', (t) async {
+    final (c, _, d) = await planned();
+    final got = <Uri>[];
+    Future<bool> launch(Uri u) async {
+      got.add(u);
+      return true;
+    }
+
+    await show(t, overview(c, d.plan, launch: launch));
+    await t.tap(find.text(S.accept));
+    await t.pump();
+    final at = d.plan.stops.first.location;
+    expect('${got.single}', 'google.navigation:q=${at.lat},${at.lng}&mode=d');
+
+    // No stops: the destination.
+    final route = RouteResult([
+      Leg([along(0), along(1)], const Duration(hours: 1), 1000),
+    ]);
+    final empty = Planned(
+      stops: const [],
+      route: route,
+      timeline: Timeline(route, const [], t0),
+      coverage: const [],
+      notices: const [],
+    );
+    await t.pumpWidget(const SizedBox()); // a fresh overview state
+    await show(t, overview(c, empty, launch: launch));
+    await t.tap(find.text(S.accept));
+    await t.pump();
+    final b = along(1);
+    expect('${got.last}', 'google.navigation:q=${b.lat},${b.lng}&mode=d');
+  });
+
+  testWidgets('accept_failure_shows_snackbar', (t) async {
+    final (c, _, d) = await planned();
+    await show(t, overview(c, d.plan, launch: (_) async => false));
+    await t.tap(find.text(S.accept));
+    await t.pump();
+    expect(find.text("Couldn't open Google Maps"), findsOneWidget);
+  });
+
+  testWidgets('edit_pops_back', (t) async {
+    final (c, _) = trip();
+    await showEdit(t, c);
+    await t.tap(find.text(S.planTrip));
+    await t.pumpAndSettle();
+    expect(find.byType(OverviewScreen), findsOneWidget);
+    await t.tap(find.text(S.edit));
+    await t.pumpAndSettle();
+    expect(find.byType(OverviewScreen), findsNothing);
+    expect(find.text(S.planTrip), findsOneWidget);
+  });
+
+  testWidgets('swap_failed_hides_old_plan', (t) async {
+    final (c, r, d) = await planned();
+    await show(t, overview(c, d.plan));
+    final s = d.plan.stops.single;
+    await t.tap(find.text(s.name));
+    await t.pumpAndSettle();
+    r.gate = Completer<void>();
+    r.error = GoogleApiException(403, 'API key not valid');
+    await t.tap(find.text(s.alternatives.first.name));
+    await t.pump();
+    await t.pump(const Duration(seconds: 1)); // the sheet closes
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    final accept = find.widgetWithText(FilledButton, S.accept);
+    expect(t.widget<FilledButton>(accept).onPressed, isNull);
+
+    r.gate!.complete();
+    await t.pumpAndSettle();
+    expect(find.text(s.name), findsNothing);
+    expect(find.text('At ${s.name}'), findsNothing);
+    expect(
+      find.text("Couldn't plan the trip: API key not valid"),
+      findsOneWidget,
+    );
+    expect(find.text(S.edit), findsOneWidget);
+  });
+
+  testWidgets('swap_done_shows_new_stops', (t) async {
+    final (c, _) = trip();
+    await showEdit(t, c);
+    await t.tap(find.text(S.planTrip));
+    await t.pumpAndSettle();
+    final old = (c.state as Done).plan.stops.single;
+    await t.tap(find.text(old.name));
+    await t.pumpAndSettle();
+    await t.tap(find.text(old.alternatives.first.name));
+    await t.pumpAndSettle();
+    final now = (c.state as Done).plan.stops.single;
+    expect(now.name, isNot(old.name));
+    expect(find.text(old.name), findsNothing);
+    expect(find.text(now.name), findsOneWidget);
+    expect(find.text('At ${now.name}'), findsOneWidget);
+    expect(
+      find.byType(OverviewScreen),
+      findsOneWidget,
+    ); // Edit didn't push again
+  });
+}

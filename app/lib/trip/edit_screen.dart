@@ -4,6 +4,7 @@ import 'package:planner/planner.dart';
 import '../settings/settings_screen.dart';
 import '../settings/settings_store.dart';
 import '../strings.dart';
+import 'overview_screen.dart';
 import 'place_search_sheet.dart';
 import 'trip_controller.dart';
 
@@ -19,7 +20,7 @@ class EditScreen extends StatefulWidget {
   final SettingsStore store;
   final TripController controller;
 
-  /// Called when planning ends in [Done] (the overview, Task 5).
+  /// Called when planning ends in [Done]; null pushes the overview.
   final void Function(BuildContext, Done)? onPlanned;
 
   @override
@@ -63,9 +64,16 @@ class _EditScreenState extends State<EditScreen> {
         ),
       );
     } else if (s is Done) {
-      widget.onPlanned?.call(context, s);
+      (widget.onPlanned ?? _overview)(context, s);
     }
   }
+
+  void _overview(BuildContext context, Done d) => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) =>
+          OverviewScreen(plan: d.plan, notices: d.notices, controller: c),
+    ),
+  );
 
   Future<NamedPlace?> _pick({Future<List<NamedPlace>>? initial}) =>
       showPlaceSearch(context, (t) async {
