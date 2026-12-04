@@ -206,7 +206,8 @@ class TripPlanner {
     Future<String?> place(
         PrayerWindow tw, List<Prayer> covers, Duration need) async {
       final p = covers.map(_name).join(' and ');
-      // A user break inside the window, at or near a mosque: pray there.
+      // A user-added mosque is trusted as a mosque without a nearby check; a
+      // user tea/fuel stop needs a mosque within 500 m. Inside the window: pray there.
       for (var i = 0; i < stops.length; i++) {
         final x = stops[i];
         final a = tl.arrivalAt(i), d = tl.departureFrom(i);

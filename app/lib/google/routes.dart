@@ -40,7 +40,7 @@ class GoogleRouteProvider implements RouteProvider {
       fieldMask: 'routes.legs.duration,routes.legs.distanceMeters,routes.legs.polyline.encodedPolyline',
     );
     final routes = json['routes'] as List? ?? const [];
-    if (routes.isEmpty) return const RouteResult([]);
+    if (routes.isEmpty) throw GoogleApiException(200, 'No driving route found');
     final legs = (routes.first['legs'] as List? ?? const []).map((l) {
       final secs = int.parse((l['duration'] as String).replaceAll('s', ''));
       return Leg(

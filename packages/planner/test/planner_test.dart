@@ -133,7 +133,7 @@ void main() {
   });
 
   test('user_mosque_trusted_without_near', () async {
-    // R9: Google may type a mosque only as place_of_worship.
+    // R15: Google may type a mosque only as place_of_worship.
     final chosen = Stop(
         id: 'mine',
         type: StopType.mosque,
@@ -280,7 +280,7 @@ void main() {
         alreadyPrayed: {Prayer.dhuhr, Prayer.asr},
         now: h(13));
     expect(r, isA<NoPrayerAtRisk>());
-    // Arriving 18:10 puts Asr out of reach of the destination: only R9 skips it.
+    // Arriving 18:10 puts Asr out of reach of the destination: only R15 skips it.
     final late = await plan(haris,
         dep: h(13),
         driveKm: 310,

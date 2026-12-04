@@ -89,7 +89,11 @@ class _EditScreenState extends State<EditScreen> {
     final day = await showDatePicker(
       context: context,
       initialDate: d,
-      firstDate: DateTime(d.year, d.month, d.day),
+      firstDate: DateTime(
+        c.now().toLocal().year,
+        c.now().toLocal().month,
+        c.now().toLocal().day,
+      ),
       lastDate: d.add(const Duration(days: 365)),
     );
     if (day == null || !mounted) return;

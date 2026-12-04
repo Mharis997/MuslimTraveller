@@ -35,7 +35,7 @@ Widget stubMap(Planned _) => const SizedBox(height: 100);
   p.along['mosque'] = [mosque('M1', 0.28), mosque('M2', 0.30)];
   // Asr needs a stop (M1, alternative M2); Maghrib is met at the destination.
   windows = [w(Prayer.asr, 9, 0, 10, 30), w(Prayer.maghrib, 12, 0, 13, 20)];
-  // p.nearby stays empty: a swapped-in mosque counts without near() (R9).
+  // p.nearby stays empty: a swapped-in mosque counts without near() (R15).
   final c =
       TripController(
           planner: () => TripPlanner(

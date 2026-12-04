@@ -110,6 +110,7 @@ class TripController extends ChangeNotifier {
 
   void _input(void Function() f) {
     _rev++;
+    if (state is Failed) state = Idle(); // the old error no longer applies
     _edit(f);
   }
 
@@ -230,7 +231,7 @@ class TripController extends ChangeNotifier {
       }
       final notices = diffNotices(_last, r);
       _last = r;
-      state = r is Planned ? Done(r, notices) : NoRisk();
+      state = r is Planned ? Done(r, [...r.notices, ...notices]) : NoRisk();
     } catch (e) {
       // Any failure, never NoRisk: a failed lookup must not read as safe.
       state = rev != _rev ? Idle() : Failed(errorText(e));

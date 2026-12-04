@@ -15,15 +15,18 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: 3.50.1
       - name: Warn if MAPS_API_KEY is empty
         env:
-          MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
+          MAPS_API_KEY: ${{ github.event.repository.private && secrets.MAPS_API_KEY || '' }}
+          REPO_PRIVATE: ${{ github.event.repository.private }}
         run: |
-          if [ -z "$MAPS_API_KEY" ]; then
+          if [ "$REPO_PRIVATE" != "true" ]; then
+            echo "::warning::Repository is public, key withheld from the build; the APK will build but map tiles and search will fail at runtime."
+          elif [ -z "$MAPS_API_KEY" ]; then
             echo "::warning::MAPS_API_KEY secret is empty; the APK will build but map tiles and search will fail at runtime."
           fi
       - name: Planner tests
@@ -39,7 +42,7 @@ jobs:
       - name: Build release APK
         working-directory: app
         env:
-          MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
+          MAPS_API_KEY: ${{ github.event.repository.private && secrets.MAPS_API_KEY || '' }}
         # do not add -v: dart-defines (incl. the key) are logged base64-encoded and unmasked
         run: >
           flutter build apk --release
@@ -49,4 +52,4 @@ jobs:
         with:
           name: muslim-traveller-apk
           path: app/build/app/outputs/flutter-apk/app-release.apk
-          retention-days: 7
+          retention-days: 2

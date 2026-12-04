@@ -60,6 +60,17 @@ void main() {
     expect(b['departureTime'], endsWith('Z'));
   });
 
+  test('route_without_routes_throws', () async {
+    for (final body in ['{}', '{"routes":[]}']) {
+      await expectLater(
+        _make(body).p.route(_a, _b, [], DateTime.now().toUtc()),
+        throwsA(
+          isA<GoogleApiException>().having((e) => e.message, 'message', 'No driving route found'),
+        ),
+      );
+    }
+  });
+
   test('route_parses_legs', () async {
     final p1 = [_a, _v], p2 = [_v, _b];
     final m = _make(

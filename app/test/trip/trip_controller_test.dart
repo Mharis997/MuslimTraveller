@@ -84,6 +84,26 @@ void main() {
     expect(c.state is! NoRisk, true);
   });
 
+  test('first_plan_shows_planner_notices', () async {
+    final (c, p, _) = fixed();
+    p.along['mosque'] = [];
+    p.along['gas station'] = [mosque('Gas1', 0.28)];
+    await c.plan();
+    expect(
+      (c.state as Done).notices,
+      contains(predicate<String>((n) => n.startsWith('No mosque on route'))),
+    );
+  });
+
+  test('edit_after_failure_clears_error', () async {
+    final (c, p, _) = fixed();
+    p.error = GoogleApiException(403, 'API key not valid');
+    await c.plan();
+    expect(c.state, isA<Failed>());
+    c.departure = t0.add(const Duration(hours: 1));
+    expect(c.state, isA<Idle>());
+  });
+
   test('second_plan_has_diff_notices', () async {
     final (c, _, _) = fixed();
     await c.plan();
