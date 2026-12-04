@@ -9,6 +9,8 @@ import 'package:muslim_traveller/trip/edit_screen.dart';
 import 'package:planner/planner.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../fakes.dart';
+
 Future<SettingsStore> pump(
   WidgetTester t,
   Future<String> Function() detect, {
@@ -18,7 +20,11 @@ Future<SettingsStore> pump(
   final store = await SettingsStore.load();
   await t.pumpWidget(
     MaterialApp(
-      home: OnboardingScreen(store: store, detectCountry: detect),
+      home: OnboardingScreen(
+        store: store,
+        trip: fakeController(),
+        detectCountry: detect,
+      ),
     ),
   );
   if (settle) await t.pumpAndSettle();

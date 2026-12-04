@@ -1,3 +1,5 @@
+import 'package:planner/planner.dart';
+
 abstract final class S {
   static const appName = 'Muslim Traveller';
 
@@ -25,4 +27,36 @@ abstract final class S {
   static const countryNone = '-';
   static const countryLabel = 'Country';
   static const continueLabel = 'Continue';
+
+  static const currentLocation = 'Current location';
+  static const searchStart = 'Search for a starting point';
+  static const searchDestination = 'Search for a destination';
+  static const departureLabel = 'Departure';
+  static String prayerName(Prayer p) => switch (p) {
+    Prayer.fajr => 'Fajr',
+    Prayer.dhuhr => 'Dhuhr',
+    Prayer.asr => 'Asr',
+    Prayer.maghrib => 'Maghrib',
+    Prayer.isha => 'Isha',
+  };
+  static String alreadyPrayed(Prayer p) => 'Already prayed ${prayerName(p)}';
+  static String alsoPrayed(Prayer p) =>
+      'Also prayed ${prayerName(p)} (combined)';
+  static String stopType(StopType t) => switch (t) {
+    StopType.mosque => 'Mosque',
+    StopType.tea => 'Tea break',
+    StopType.fuel => 'Fuel stop',
+    StopType.prayerStop => 'Prayer stop',
+  };
+  static const addTea = 'Add tea break';
+  static const addFuel = 'Add fuel stop';
+  static const minutes = 'min';
+  static const removeStop = 'Remove stop';
+  static const planTrip = 'Plan trip';
+  static const noRisk = 'No prayer will be missed, in sha Allah';
+  static const ok = 'OK';
+  static String couldntPlan(String m) => 'Couldn\'t plan the trip: $m';
+  static const searchHint = 'Search places';
+  static const noPlacesFound = 'No places found';
+  static String searchFailed(String m) => 'Search failed: $m';
 }

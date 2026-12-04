@@ -5,11 +5,12 @@ import 'package:planner/planner.dart';
 
 import '../strings.dart';
 import '../trip/edit_screen.dart';
+import '../trip/trip_controller.dart';
 import 'settings_screen.dart';
 import 'settings_store.dart';
 
-/// Throws on any failure; the screen falls back to '' (Muslim World League).
-Future<String> detectCountryFromGps() async {
+/// The device position; throws when permission is denied or GPS is off.
+Future<LatLng> currentPosition() async {
   var perm = await Geolocator.checkPermission();
   if (perm == LocationPermission.denied) {
     perm = await Geolocator.requestPermission();
@@ -19,9 +20,15 @@ Future<String> detectCountryFromGps() async {
     throw Exception('location permission denied');
   }
   final pos = await Geolocator.getCurrentPosition();
+  return LatLng(pos.latitude, pos.longitude);
+}
+
+/// Throws on any failure; the screen falls back to '' (Muslim World League).
+Future<String> detectCountryFromGps() async {
+  final at = await currentPosition();
   final code = (await Geocoding().placemarkFromCoordinates(
-    pos.latitude,
-    pos.longitude,
+    at.lat,
+    at.lng,
   )).first.isoCountryCode;
   if (code == null || code.isEmpty) throw Exception('no country code');
   return code;
@@ -31,9 +38,11 @@ class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({
     super.key,
     required this.store,
+    required this.trip,
     this.detectCountry = detectCountryFromGps,
   });
   final SettingsStore store;
+  final TripController trip;
   final Future<String> Function() detectCountry;
 
   @override
@@ -76,7 +85,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     );
     if (!mounted) return;
     await Navigator.of(context).pushReplacement(
-      MaterialPageRoute<void>(builder: (_) => EditScreen(store: widget.store)),
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            EditScreen(store: widget.store, controller: widget.trip),
+      ),
     );
   }
 
