@@ -1,0 +1,179 @@
+import 'dart:math';
+
+import 'package:flutter/foundation.dart';
+import 'package:planner/planner.dart';
+
+import 'trip_record.dart';
+import 'trip_store.dart';
+
+class LegProgress {
+  final int doneMeters, remainingMeters;
+  final DateTime eta;
+  const LegProgress(this.doneMeters, this.remainingMeters, this.eta);
+}
+
+/// The live state of a trip being driven. Fed positions by the screen.
+class TripSession extends ChangeNotifier {
+  final TripRecord trip;
+  final TripStore store;
+  final Duration margin;
+  final DateTime Function() _now;
+  LegProgress? progress;
+  DateTime? _qualifying;
+
+  TripSession(
+    this.trip,
+    this.store, {
+    required this.margin,
+    DateTime Function()? now,
+  }) : _now = now ?? DateTime.now;
+
+  TripLeg get leg => trip.legs[trip.current];
+  bool get finished => trip.endedAt != null;
+
+  Prayer? get atRisk {
+    final p = progress, end = leg.windowEnd;
+    if (p == null || end == null || leg.covers.isEmpty) return null;
+    return p.eta.isAfter(end.subtract(margin)) ? leg.covers.first : null;
+  }
+
+  void onPosition(LatLng p, double speedMps) {
+    if (finished) return;
+    final l = leg;
+    progress = _progress(l, p);
+    if (l.actualArrival == null &&
+        distanceMeters(p, l.to) <= 150 &&
+        speedMps < 2) {
+      final now = _now();
+      _qualifying ??= now;
+      if (now.difference(_qualifying!) >= const Duration(seconds: 60)) {
+        _qualifying = null;
+        arrived(); // saves and notifies
+        return;
+      }
+    } else {
+      _qualifying = null;
+    }
+    notifyListeners();
+  }
+
+  LegProgress _progress(TripLeg l, LatLng p) {
+    final pts = l.points;
+    // Equirectangular metres around p; fine at leg scale.
+    final k = cos(p.lat * pi / 180);
+    (double, double) xy(LatLng q) =>
+        ((q.lng - p.lng) * 111320 * k, (q.lat - p.lat) * 110540);
+    var total = 0.0, bestD = double.infinity, bestAlong = 0.0, cum = 0.0;
+    for (var i = 0; i + 1 < pts.length; i++) {
+      final (ax, ay) = xy(pts[i]);
+      final (bx, by) = xy(pts[i + 1]);
+      final dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy;
+      final t = len2 == 0 ? 0.0 : ((-ax * dx - ay * dy) / len2).clamp(0.0, 1.0);
+      final d = sqrt(pow(ax + t * dx, 2) + pow(ay + t * dy, 2));
+      final len = sqrt(len2);
+      if (d < bestD) {
+        bestD = d;
+        bestAlong = cum + t * len;
+      }
+      cum += len;
+    }
+    total = cum;
+    final scale = total > 0 ? l.distanceMeters / total : 1.0;
+    final done = (bestAlong * scale).round().clamp(0, l.distanceMeters);
+    final remaining = max(0, l.distanceMeters - done);
+    final secs = l.plannedArrival.difference(l.plannedStart).inSeconds;
+    final speed = secs > 0 ? l.distanceMeters / secs : 0.0;
+    final eta = speed > 0
+        ? _now().add(Duration(seconds: (remaining / speed).round()))
+        : l.plannedArrival;
+    return LegProgress(done, remaining, eta);
+  }
+
+  Future<void> _commit() {
+    notifyListeners();
+    return store.save(trip);
+  }
+
+  Future<void> arrived() {
+    leg.actualArrival = _now();
+    if (trip.current == trip.legs.length - 1) {
+      trip.completed = true;
+      trip.endedAt = _now();
+    }
+    return _commit();
+  }
+
+  Future<void> startJourney() {
+    leg.actualDeparture = _now();
+    trip.current++;
+    progress = null;
+    _qualifying = null;
+    return _commit();
+  }
+
+  Future<void> endTrip() {
+    trip.endedAt = _now();
+    trip.completed = false;
+    return _commit();
+  }
+
+  /// Prayers of legs already left count as prayed; the unreached tea and fuel
+  /// stops stay, planner-chosen mosques are dropped for the planner to redo.
+  TripRequest replanRequest(LatLng here) => TripRequest(
+    origin: here,
+    destination: trip.destination.location,
+    departure: _now(),
+    alreadyPrayed: {
+      for (final l in trip.legs)
+        if (l.actualDeparture != null) ...l.covers,
+    },
+    userStops: [
+      for (var i = trip.current; i < trip.legs.length; i++)
+        if (trip.legs[i].actualArrival == null &&
+            (trip.legs[i].type == StopType.tea ||
+                trip.legs[i].type == StopType.fuel))
+          Stop(
+            id: 'user-$i',
+            type: trip.legs[i].type!,
+            name: trip.legs[i].name,
+            location: trip.legs[i].to,
+            dwell: trip.legs[i].plannedDeparture!.difference(
+              trip.legs[i].plannedArrival,
+            ),
+            userAdded: true,
+          ),
+    ],
+  );
+
+  /// [p] starts at the current position, so its first leg replaces the
+  /// current one. The record's overview [TripRecord.route] is left as is.
+  Future<void> continueWith(Planned p) {
+    trip.legs = [
+      ...trip.legs.sublist(0, trip.current),
+      ...TripRecord.legsFromPlan(p, trip.destination),
+    ];
+    progress = null;
+    return _commit();
+  }
+
+  Future<void> continueToDestination() {
+    final d = trip.legs.last;
+    trip.legs = [
+      ...trip.legs.sublist(0, trip.current),
+      TripLeg(
+        name: d.name,
+        to: d.to,
+        type: null,
+        covers: const [],
+        plannedStart: d.plannedStart,
+        plannedArrival: d.plannedArrival,
+        plannedDeparture: null,
+        windowEnd: null,
+        points: d.points,
+        distanceMeters: d.distanceMeters,
+      ),
+    ];
+    progress = null;
+    return _commit();
+  }
+}

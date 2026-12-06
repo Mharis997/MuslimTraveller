@@ -1,0 +1,190 @@
+import 'package:planner/planner.dart';
+
+import 'trip_controller.dart' show NamedPlace;
+
+String? _t(DateTime? d) => d?.toUtc().toIso8601String();
+DateTime? _d(Object? s) =>
+    s == null ? null : DateTime.parse(s as String).toUtc();
+List<double> _ll(LatLng p) => [p.lat, p.lng];
+LatLng _unll(Object? l) {
+  final a = l as List;
+  return LatLng((a[0] as num).toDouble(), (a[1] as num).toDouble());
+}
+
+Map<String, dynamic> _place(NamedPlace p) => {
+  'name': p.name,
+  'at': _ll(p.location),
+};
+NamedPlace _unplace(Object? j) {
+  final m = j as Map;
+  return NamedPlace(m['name'] as String, _unll(m['at']));
+}
+
+/// One hop of a trip: driving to [to], then a stop there (none at the end).
+class TripLeg {
+  final String name;
+  final LatLng to;
+
+  /// Null for the destination.
+  final StopType? type;
+  final List<Prayer> covers;
+
+  /// When the leg's driving was planned to start (previous departure, or the
+  /// trip's departure for the first leg).
+  final DateTime plannedStart;
+  final DateTime plannedArrival;
+  final DateTime? plannedDeparture;
+
+  /// The earliest end among the windows this leg covers.
+  final DateTime? windowEnd;
+  final List<LatLng> points;
+  final int distanceMeters;
+  DateTime? actualArrival, actualDeparture;
+
+  TripLeg({
+    required this.name,
+    required this.to,
+    required this.type,
+    required this.covers,
+    required this.plannedStart,
+    required this.plannedArrival,
+    required this.plannedDeparture,
+    required this.windowEnd,
+    required this.points,
+    required this.distanceMeters,
+    this.actualArrival,
+    this.actualDeparture,
+  });
+
+  Map<String, dynamic> toJson() => {
+    'name': name,
+    'to': _ll(to),
+    'type': type?.name,
+    'covers': [for (final c in covers) c.name],
+    'plannedStart': _t(plannedStart),
+    'plannedArrival': _t(plannedArrival),
+    'plannedDeparture': _t(plannedDeparture),
+    'windowEnd': _t(windowEnd),
+    'points': [for (final p in points) _ll(p)],
+    'distanceMeters': distanceMeters,
+    'actualArrival': _t(actualArrival),
+    'actualDeparture': _t(actualDeparture),
+  };
+
+  factory TripLeg.fromJson(Map<String, dynamic> j) => TripLeg(
+    name: j['name'] as String,
+    to: _unll(j['to']),
+    type: j['type'] == null ? null : StopType.values.byName(j['type']),
+    covers: [for (final c in j['covers'] as List) Prayer.values.byName(c)],
+    plannedStart: _d(j['plannedStart'])!,
+    plannedArrival: _d(j['plannedArrival'])!,
+    plannedDeparture: _d(j['plannedDeparture']),
+    windowEnd: _d(j['windowEnd']),
+    points: [for (final p in j['points'] as List) _unll(p)],
+    distanceMeters: j['distanceMeters'] as int,
+    actualArrival: _d(j['actualArrival']),
+    actualDeparture: _d(j['actualDeparture']),
+  );
+}
+
+/// A trip in progress or finished, with what actually happened on it.
+class TripRecord {
+  final String id;
+  final NamedPlace origin, destination;
+  final DateTime startedAt;
+  DateTime? endedAt;
+  bool completed;
+  List<TripLeg> legs;
+  int current;
+  final List<LatLng> route;
+
+  TripRecord({
+    required this.id,
+    required this.origin,
+    required this.destination,
+    required this.startedAt,
+    required this.legs,
+    required this.route,
+    this.endedAt,
+    this.completed = false,
+    this.current = 0,
+  });
+
+  factory TripRecord.fromPlan(
+    Planned p,
+    NamedPlace origin,
+    NamedPlace destination, {
+    required String id,
+    required DateTime startedAt,
+  }) => TripRecord(
+    id: id,
+    origin: origin,
+    destination: destination,
+    startedAt: startedAt,
+    legs: legsFromPlan(p, destination),
+    route: p.timeline.polyline,
+  );
+
+  /// One leg per stop plus the destination.
+  static List<TripLeg> legsFromPlan(Planned p, NamedPlace destination) {
+    final n = p.stops.length;
+    final tl = p.timeline;
+    return [
+      for (var i = 0; i <= n; i++)
+        () {
+          final leg = p.route.legs[i];
+          // Coverage is the source of truth; atRisk entries cover nothing.
+          final cov = [
+            for (final c in p.coverage)
+              if (i < n
+                  ? c.kind == CoverageKind.stop && c.stopIndex == i
+                  : c.kind == CoverageKind.destination)
+                c.window,
+          ];
+          DateTime? end;
+          for (final w in cov) {
+            if (end == null || w.end.isBefore(end)) end = w.end;
+          }
+          return TripLeg(
+            name: i < n ? p.stops[i].name : destination.name,
+            to: i < n ? p.stops[i].location : leg.points.last,
+            type: i < n ? p.stops[i].type : null,
+            covers: [for (final w in cov) w.prayer],
+            plannedStart: i == 0 ? tl.departure : tl.departureFrom(i - 1),
+            plannedArrival: i < n ? tl.arrivalAt(i) : tl.arrival,
+            plannedDeparture: i < n ? tl.departureFrom(i) : null,
+            windowEnd: end,
+            points: leg.points,
+            distanceMeters: leg.distanceMeters,
+          );
+        }(),
+    ];
+  }
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'origin': _place(origin),
+    'destination': _place(destination),
+    'startedAt': _t(startedAt),
+    'endedAt': _t(endedAt),
+    'completed': completed,
+    'legs': [for (final l in legs) l.toJson()],
+    'current': current,
+    'route': [for (final p in route) _ll(p)],
+  };
+
+  factory TripRecord.fromJson(Map<String, dynamic> j) => TripRecord(
+    id: j['id'] as String,
+    origin: _unplace(j['origin']),
+    destination: _unplace(j['destination']),
+    startedAt: _d(j['startedAt'])!,
+    endedAt: _d(j['endedAt']),
+    completed: j['completed'] as bool,
+    legs: [
+      for (final l in j['legs'] as List)
+        TripLeg.fromJson(Map<String, dynamic>.from(l as Map)),
+    ],
+    current: j['current'] as int,
+    route: [for (final p in j['route'] as List) _unll(p)],
+  );
+}
