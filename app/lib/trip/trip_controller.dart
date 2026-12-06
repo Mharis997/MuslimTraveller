@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:planner/planner.dart';
 
-import '../google/google_api.dart';
+import '../osm/osm_http.dart';
 import '../strings.dart';
 
 class NamedPlace {
@@ -29,12 +29,12 @@ class Done extends PlanState {
   Done(this.plan, this.notices);
 }
 
-/// The user-facing text of any error; Google's own message when there is one.
+/// The user-facing text of any error.
 String errorText(Object e) => switch (e) {
-  GoogleApiException(:final message) => message,
+  MapServiceException(:final message) => message,
   // The planner wraps provider errors in their toString().
   PlannerException(:final message) => message.replaceFirst(
-    RegExp(r'^GoogleApiException\(\d+\): '),
+    RegExp(r'^MapServiceException: '),
     '',
   ),
   _ => '$e',
@@ -49,9 +49,7 @@ class TripController extends ChangeNotifier {
     required this.settings,
     DateTime Function()? now,
     this.locate,
-  }) : now = now ?? (() => DateTime.now().toUtc()) {
-    departure = this.now();
-  }
+  }) : now = now ?? (() => DateTime.now().toUtc());
 
   final TripPlanner Function() planner;
   final RouteProvider routes;
@@ -65,7 +63,6 @@ class TripController extends ChangeNotifier {
   final Future<LatLng> Function()? locate;
 
   NamedPlace? _origin, _destination;
-  late DateTime _departure;
   PlanState _state = Idle();
   PlanResult? _last; // for diffNotices
   int _ids = 0;
@@ -97,9 +94,8 @@ class TripController extends ChangeNotifier {
     _last = null;
   });
 
-  /// UTC.
-  DateTime get departure => _departure;
-  set departure(DateTime v) => _input(() => _departure = v.toUtc());
+  /// UTC; trips always start now.
+  DateTime get departure => now();
   PlanState get state => _state;
   set state(PlanState v) => _edit(() => _state = v);
 
@@ -197,7 +193,7 @@ class TripController extends ChangeNotifier {
   Future<List<NamedPlace>> suggestFuel() async {
     final o = origin, d = destination;
     if (o == null || d == null) return [];
-    final r = await routes.route(o.location, d.location, [], departure);
+    final r = await routes.route(o.location, d.location, [], now());
     final line = [for (final l in r.legs) ...l.points];
     if (line.isEmpty) return [];
     return [
@@ -214,13 +210,13 @@ class TripController extends ChangeNotifier {
     final o = origin, d = destination;
     if (o == null || d == null || state is Planning) return;
     state = Planning();
-    final rev = _rev;
+    final rev = _rev, dep = now();
     try {
       final r = await planner().plan(
         TripRequest(
           origin: o.location,
           destination: d.location,
-          departure: departure,
+          departure: dep,
           userStops: List.of(userStops),
           alreadyPrayed: {...alreadyPrayed},
         ),

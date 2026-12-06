@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../strings.dart';
@@ -26,6 +28,22 @@ class PlaceSearchSheet extends StatefulWidget {
 
 class _PlaceSearchSheetState extends State<PlaceSearchSheet> {
   late Future<List<NamedPlace>>? _results = widget.initial;
+  Timer? _debounce;
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    super.dispose();
+  }
+
+  void _run(String t) {
+    _debounce?.cancel();
+    if (t.trim().isNotEmpty) {
+      setState(() {
+        _results = widget.search(t.trim());
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -45,13 +63,17 @@ class _PlaceSearchSheetState extends State<PlaceSearchSheet> {
             hintText: S.searchHint,
             prefixIcon: Icon(Icons.search),
           ),
-          onSubmitted: (t) {
-            if (t.trim().isNotEmpty) {
-              setState(() {
-                _results = widget.search(t.trim());
-              });
+          // Free services are rate-limited: search once typing pauses.
+          onChanged: (t) {
+            _debounce?.cancel();
+            if (t.trim().length >= 3) {
+              _debounce = Timer(
+                const Duration(milliseconds: 500),
+                () => _run(t),
+              );
             }
           },
+          onSubmitted: _run,
         ),
         if (_results != null)
           Flexible(

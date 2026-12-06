@@ -11,7 +11,11 @@ void main() {
     SharedPreferences.setMockInitialValues({'onboarded': true});
     final store = await SettingsStore.load();
     await tester.pumpWidget(
-      MuslimTravellerApp(store: store, trip: fakeController()),
+      MuslimTravellerApp(
+        store: store,
+        trip: fakeController(),
+        detectCountry: () async => 'PK',
+      ),
     );
     expect(find.text('Muslim Traveller'), findsOneWidget);
     expect(find.byType(OnboardingScreen), findsNothing);

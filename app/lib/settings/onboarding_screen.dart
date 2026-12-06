@@ -1,8 +1,8 @@
-import 'package:geocoding/geocoding.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:planner/planner.dart';
 
+import '../osm/photon.dart';
 import '../strings.dart';
 import '../trip/edit_screen.dart';
 import '../trip/trip_controller.dart';
@@ -27,24 +27,15 @@ Future<LatLng> currentPosition() async {
 }
 
 /// Throws on any failure; the screen falls back to '' (Muslim World League).
-Future<String> detectCountryFromGps() async {
-  final at = await currentPosition();
-  final code =
-      (await Geocoding()
-              .placemarkFromCoordinates(at.lat, at.lng)
-              .timeout(const Duration(seconds: 10)))
-          .first
-          .isoCountryCode;
-  if (code == null || code.isEmpty) throw Exception('no country code');
-  return code;
-}
+Future<String> detectCountryFromGps(PhotonSearch photon) async =>
+    photon.countryAt(await currentPosition());
 
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({
     super.key,
     required this.store,
     required this.trip,
-    this.detectCountry = detectCountryFromGps,
+    required this.detectCountry,
   });
   final SettingsStore store;
   final TripController trip;

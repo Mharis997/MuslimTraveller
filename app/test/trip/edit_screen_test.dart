@@ -53,4 +53,29 @@ void main() {
     await t.pump();
     expect(find.text("Couldn't plan the trip: x"), findsOneWidget);
   });
+
+  testWidgets('edit_has_no_departure_picker', (t) async {
+    await pump(t, fakeController());
+    expect(find.text(S.departureLabel), findsNothing);
+  });
+
+  testWidgets('search_debounced_min_3_chars', (t) async {
+    final p = FakePlaces();
+    await pump(t, fakeController(places: p));
+    await t.tap(find.text(S.searchDestination));
+    await t.pumpAndSettle();
+    const ms = Duration(milliseconds: 100);
+    await t.enterText(find.byType(TextField), 'La');
+    await t.pump(const Duration(milliseconds: 600));
+    expect(p.searches, isEmpty);
+    for (final q in ['Lah', 'Laho', 'Lahore']) {
+      await t.enterText(find.byType(TextField), q);
+      await t.pump(ms);
+    }
+    await t.pump(const Duration(milliseconds: 399));
+    expect(p.searches, isEmpty);
+    await t.pump(const Duration(milliseconds: 1));
+    await t.pumpAndSettle();
+    expect(p.searches, ['Lahore']);
+  });
 }

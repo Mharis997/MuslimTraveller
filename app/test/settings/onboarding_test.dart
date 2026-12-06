@@ -4,6 +4,8 @@ import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:muslim_traveller/osm/osm_http.dart';
+import 'package:muslim_traveller/osm/photon.dart';
 import 'package:muslim_traveller/settings/onboarding_screen.dart';
 import 'package:muslim_traveller/settings/settings_store.dart';
 import 'package:muslim_traveller/strings.dart';
@@ -69,6 +71,13 @@ void main() {
     expect(find.byType(EditScreen), findsOneWidget);
   });
 
+  testWidgets('onboarding_detects_country_via_photon', (t) async {
+    final store = await pump(t, () async => 'PK');
+    await t.tap(find.text('Continue'));
+    await t.pumpAndSettle();
+    expect(store.value.countryIso2, 'PK');
+  });
+
   testWidgets('onboarding_without_location', (t) async {
     final store = await pump(t, () async => throw Exception('gps off'));
     expect(find.text(S.countryNotDetected), findsOneWidget);
@@ -96,7 +105,11 @@ void main() {
 
   testWidgets('onboarding_location_timeout', (t) async {
     useGeolocator(NoFixGeolocator());
-    final store = await pump(t, detectCountryFromGps, settle: false);
+    final store = await pump(
+      t,
+      () => detectCountryFromGps(PhotonSearch(OsmHttp())),
+      settle: false,
+    );
     await t.pump(const Duration(seconds: 11));
     await t.pumpAndSettle();
     expect(find.text(S.countryNotDetected), findsOneWidget);

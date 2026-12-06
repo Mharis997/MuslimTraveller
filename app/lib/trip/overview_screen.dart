@@ -1,4 +1,3 @@
-import 'package:google_maps_flutter/google_maps_flutter.dart' as gm;
 import 'package:material_ui/material_ui.dart';
 import 'package:planner/planner.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -191,46 +190,5 @@ class _OverviewScreenState extends State<OverviewScreen> {
   }
 }
 
-gm.LatLng _gm(LatLng p) => gm.LatLng(p.lat, p.lng);
-
-gm.Marker _marker(String id, LatLng at, double hue) => gm.Marker(
-  markerId: gm.MarkerId(id),
-  position: _gm(at),
-  icon: gm.BitmapDescriptor.defaultMarkerWithHue(hue),
-);
-
-Widget _googleMap(Planned p) {
-  final line = p.timeline.polyline;
-  if (line.isEmpty) return const SizedBox();
-  double lo(double Function(LatLng) f) =>
-      line.map(f).reduce((a, b) => a < b ? a : b);
-  double hi(double Function(LatLng) f) =>
-      line.map(f).reduce((a, b) => a > b ? a : b);
-  final bounds = gm.LatLngBounds(
-    southwest: gm.LatLng(lo((q) => q.lat), lo((q) => q.lng)),
-    northeast: gm.LatLng(hi((q) => q.lat), hi((q) => q.lng)),
-  );
-  return gm.GoogleMap(
-    initialCameraPosition: gm.CameraPosition(target: _gm(line.first), zoom: 8),
-    onMapCreated: (m) =>
-        m.moveCamera(gm.CameraUpdate.newLatLngBounds(bounds, 48)),
-    polylines: {
-      gm.Polyline(
-        polylineId: const gm.PolylineId('route'),
-        points: [for (final q in line) _gm(q)],
-        width: 5,
-      ),
-    },
-    markers: {
-      _marker('start', line.first, gm.BitmapDescriptor.hueRed),
-      _marker('end', line.last, gm.BitmapDescriptor.hueRed),
-      for (final s in p.stops)
-        _marker(s.id, s.location, switch (s.type) {
-          StopType.mosque => gm.BitmapDescriptor.hueGreen,
-          StopType.tea => gm.BitmapDescriptor.hueOrange,
-          StopType.fuel => gm.BitmapDescriptor.hueAzure,
-          StopType.prayerStop => gm.BitmapDescriptor.hueViolet,
-        }),
-    },
-  );
-}
+// Task 4 replaces this with the OSM map.
+Widget _googleMap(Planned p) => const SizedBox();

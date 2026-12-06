@@ -40,6 +40,7 @@ class FakePlaces implements PlaceSearch {
   List<PlaceCandidate> nearby = [];
   List<PlaceCandidate> text = [];
   Object? error;
+  final searches = <String>[];
 
   @override
   Future<List<PlaceCandidate>> alongRoute(
@@ -62,6 +63,7 @@ class FakePlaces implements PlaceSearch {
   }
 
   Future<List<PlaceCandidate>> search(String q, {LatLng? near}) async {
+    searches.add(q);
     if (error != null) throw error!;
     return text;
   }

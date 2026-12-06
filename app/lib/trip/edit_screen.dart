@@ -8,8 +8,6 @@ import 'overview_screen.dart';
 import 'place_search_sheet.dart';
 import 'trip_controller.dart';
 
-String _two(int n) => n.toString().padLeft(2, '0');
-
 class EditScreen extends StatefulWidget {
   const EditScreen({
     super.key,
@@ -84,32 +82,6 @@ class _EditScreenState extends State<EditScreen> {
         ];
       }, initial: initial);
 
-  Future<void> _pickDeparture() async {
-    final n = c.now().toLocal();
-    final today = DateTime(n.year, n.month, n.day);
-    final d = c.departure.toLocal();
-    final day = await showDatePicker(
-      context: context,
-      // Departure can predate today if the app stayed alive overnight.
-      initialDate: d.isBefore(today) ? today : d,
-      firstDate: today,
-      lastDate: today.add(const Duration(days: 365)),
-    );
-    if (day == null || !mounted) return;
-    final time = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay.fromDateTime(d),
-    );
-    if (time == null) return;
-    c.departure = DateTime(
-      day.year,
-      day.month,
-      day.day,
-      time.hour,
-      time.minute,
-    );
-  }
-
   Future<void> _addStop(StopType type) async {
     final p = await _pick(
       initial: type == StopType.fuel && c.canPlan ? c.suggestFuel() : null,
@@ -136,7 +108,6 @@ class _EditScreenState extends State<EditScreen> {
     body: ListenableBuilder(
       listenable: Listenable.merge([c, widget.store]),
       builder: (context, _) {
-        final dep = c.departure.toLocal();
         final now = c.currentPrayer, partner = c.combinablePartner;
         final state = c.state;
         return ListView(
@@ -157,15 +128,6 @@ class _EditScreenState extends State<EditScreen> {
                 final p = await _pick();
                 if (p != null) c.destination = p;
               },
-            ),
-            ListTile(
-              leading: const Icon(Icons.schedule),
-              title: const Text(S.departureLabel),
-              subtitle: Text(
-                '${dep.year}-${_two(dep.month)}-${_two(dep.day)} '
-                '${_two(dep.hour)}:${_two(dep.minute)}',
-              ),
-              onTap: _pickDeparture,
             ),
             if (now != null)
               CheckboxListTile(

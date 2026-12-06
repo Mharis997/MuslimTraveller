@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:muslim_traveller/google/google_api.dart';
+import 'package:muslim_traveller/osm/osm_http.dart';
 import 'package:muslim_traveller/trip/trip_controller.dart';
 import 'package:planner/planner.dart';
 
@@ -75,13 +75,42 @@ void main() {
     expect(c.state, isA<NoRisk>());
   });
 
-  test('planner_error_is_failed_never_noRisk', () async {
+  test('map_service_error_is_failed_never_noRisk', () async {
     final (c, p, _) = fixed();
-    p.error = GoogleApiException(403, 'API key not valid');
+    p.error = MapServiceException('Overpass unavailable: 429');
     await c.plan();
     expect(c.state, isA<Failed>());
-    expect((c.state as Failed).message, contains('API key not valid'));
+    expect((c.state as Failed).message, 'Overpass unavailable: 429');
     expect(c.state is! NoRisk, true);
+  });
+
+  test('plan_uses_now_as_departure', () async {
+    DateTime? got;
+    final p = FakePlaces(), r = _Spy(FakeRoutes(), (d) => got = d);
+    final c =
+        TripController(
+            planner: () => TripPlanner(r, p, windows, hanafi, now: () => t0),
+            routes: r,
+            places: p,
+            searchText: p.search,
+            settings: () => hanafi,
+            now: () => t0,
+          )
+          ..origin = a
+          ..destination = b;
+    await c.plan();
+    expect(got, t0);
+  });
+
+  test('no_mosque_plan_shows_prayer_stop_notice', () async {
+    final (c, p, _) = fixed();
+    p.along['mosque'] = [];
+    p.along['gas station'] = [mosque('Gas1', 0.28)];
+    await c.plan();
+    expect(
+      (c.state as Done).notices,
+      contains(contains('No mosque on route for')),
+    );
   });
 
   test('first_plan_shows_planner_notices', () async {
@@ -97,10 +126,10 @@ void main() {
 
   test('edit_after_failure_clears_error', () async {
     final (c, p, _) = fixed();
-    p.error = GoogleApiException(403, 'API key not valid');
+    p.error = MapServiceException('Overpass unavailable: 429');
     await c.plan();
     expect(c.state, isA<Failed>());
-    c.departure = t0.add(const Duration(hours: 1));
+    c.destination = NamedPlace('C', along(0.9));
     expect(c.state, isA<Idle>());
   });
 
@@ -162,7 +191,7 @@ void main() {
       mosque('M2', 0.30),
     ); // ignored while planning
     expect(c.userStops, isEmpty);
-    c.departure = t0.add(const Duration(hours: 1));
+    c.addStop(NamedPlace('Tea', along(0.5)), StopType.tea);
     r.gate!.complete();
     await planning;
     expect(c.state, isA<Idle>());
@@ -214,4 +243,20 @@ void main() {
     await c.plan();
     expect(dhuhr(), isNot(CoverageKind.alreadyPrayed));
   });
+}
+
+class _Spy implements RouteProvider {
+  _Spy(this.inner, this.onDeparture);
+  final RouteProvider inner;
+  final void Function(DateTime) onDeparture;
+  @override
+  Future<RouteResult> route(
+    LatLng o,
+    LatLng d,
+    List<LatLng> via,
+    DateTime dep,
+  ) {
+    onDeparture(dep);
+    return inner.route(o, d, via, dep);
+  }
 }

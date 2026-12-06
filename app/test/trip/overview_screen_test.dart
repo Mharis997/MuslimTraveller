@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:muslim_traveller/google/google_api.dart';
+import 'package:muslim_traveller/osm/osm_http.dart';
 import 'package:muslim_traveller/settings/settings_store.dart';
 import 'package:muslim_traveller/strings.dart';
 import 'package:muslim_traveller/trip/edit_screen.dart';
@@ -192,7 +192,7 @@ void main() {
     await t.tap(find.text(s.name));
     await t.pumpAndSettle();
     r.gate = Completer<void>();
-    r.error = GoogleApiException(403, 'API key not valid');
+    r.error = MapServiceException('Overpass unavailable: 429');
     await t.tap(find.text(s.alternatives.first.name));
     await t.pump();
     await t.pump(const Duration(seconds: 1)); // the sheet closes
@@ -205,7 +205,7 @@ void main() {
     expect(find.text(s.name), findsNothing);
     expect(find.text('At ${s.name}'), findsNothing);
     expect(
-      find.text("Couldn't plan the trip: API key not valid"),
+      find.text("Couldn't plan the trip: Overpass unavailable: 429"),
       findsOneWidget,
     );
     expect(find.text(S.edit), findsOneWidget);
@@ -279,7 +279,7 @@ void main() {
     await t.pump();
     await t.pump(const Duration(seconds: 1)); // the sheet closes
     expect(c.state, isA<Planning>());
-    c.departure = DateTime.utc(2026, 6, 1, 9); // the plan is now stale
+    c.destination = NamedPlace('Elsewhere', c.destination!.location); // stale
     r.gate!.complete();
     await t.pumpAndSettle();
     expect(c.state, isA<Idle>());
