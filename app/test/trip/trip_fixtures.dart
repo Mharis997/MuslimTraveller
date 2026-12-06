@@ -46,6 +46,7 @@ Planned fixturePlan() {
     route: route,
     timeline: Timeline(route, stops, t0),
     coverage: [
+      PrayerCoverage(win(Prayer.fajr, 11), CoverageKind.alreadyPrayed),
       PrayerCoverage(win(Prayer.dhuhr, 15), CoverageKind.stop, stopIndex: 0),
       PrayerCoverage(win(Prayer.asr, 18), CoverageKind.stop, stopIndex: 2),
       PrayerCoverage(win(Prayer.maghrib, 20), CoverageKind.destination),

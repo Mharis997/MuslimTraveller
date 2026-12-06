@@ -20,6 +20,13 @@ NamedPlace _unplace(Object? j) {
   return NamedPlace(m['name'] as String, _unll(m['at']));
 }
 
+/// A prayer already prayed before the trip, with the end of its window.
+class PrayedWindow {
+  final Prayer prayer;
+  final DateTime end;
+  const PrayedWindow(this.prayer, this.end);
+}
+
 /// One hop of a trip: driving to [to], then a stop there (none at the end).
 class TripLeg {
   final String name;
@@ -28,6 +35,9 @@ class TripLeg {
   /// Null for the destination.
   final StopType? type;
   final List<Prayer> covers;
+
+  /// The end of each covered window, parallel to [covers].
+  final List<DateTime> coversUntil;
 
   /// When the leg's driving was planned to start (previous departure, or the
   /// trip's departure for the first leg).
@@ -46,6 +56,7 @@ class TripLeg {
     required this.to,
     required this.type,
     required this.covers,
+    required this.coversUntil,
     required this.plannedStart,
     required this.plannedArrival,
     required this.plannedDeparture,
@@ -61,6 +72,7 @@ class TripLeg {
     'to': _ll(to),
     'type': type?.name,
     'covers': [for (final c in covers) c.name],
+    'coversUntil': [for (final d in coversUntil) _t(d)],
     'plannedStart': _t(plannedStart),
     'plannedArrival': _t(plannedArrival),
     'plannedDeparture': _t(plannedDeparture),
@@ -76,6 +88,7 @@ class TripLeg {
     to: _unll(j['to']),
     type: j['type'] == null ? null : StopType.values.byName(j['type']),
     covers: [for (final c in j['covers'] as List) Prayer.values.byName(c)],
+    coversUntil: [for (final d in j['coversUntil'] as List) _d(d)!],
     plannedStart: _d(j['plannedStart'])!,
     plannedArrival: _d(j['plannedArrival'])!,
     plannedDeparture: _d(j['plannedDeparture']),
@@ -98,6 +111,9 @@ class TripRecord {
   int current;
   final List<LatLng> route;
 
+  /// Windows ticked as already prayed when the trip was planned.
+  final List<PrayedWindow> prayed;
+
   TripRecord({
     required this.id,
     required this.origin,
@@ -108,6 +124,7 @@ class TripRecord {
     this.endedAt,
     this.completed = false,
     this.current = 0,
+    this.prayed = const [],
   });
 
   factory TripRecord.fromPlan(
@@ -123,6 +140,11 @@ class TripRecord {
     startedAt: startedAt,
     legs: legsFromPlan(p, destination),
     route: p.timeline.polyline,
+    prayed: [
+      for (final c in p.coverage)
+        if (c.kind == CoverageKind.alreadyPrayed)
+          PrayedWindow(c.window.prayer, c.window.end),
+    ],
   );
 
   /// One leg per stop plus the destination.
@@ -150,6 +172,7 @@ class TripRecord {
             to: i < n ? p.stops[i].location : leg.points.last,
             type: i < n ? p.stops[i].type : null,
             covers: [for (final w in cov) w.prayer],
+            coversUntil: [for (final w in cov) w.end],
             plannedStart: i == 0 ? tl.departure : tl.departureFrom(i - 1),
             plannedArrival: i < n ? tl.arrivalAt(i) : tl.arrival,
             plannedDeparture: i < n ? tl.departureFrom(i) : null,
@@ -171,6 +194,9 @@ class TripRecord {
     'legs': [for (final l in legs) l.toJson()],
     'current': current,
     'route': [for (final p in route) _ll(p)],
+    'prayed': [
+      for (final w in prayed) {'prayer': w.prayer.name, 'end': _t(w.end)},
+    ],
   };
 
   factory TripRecord.fromJson(Map<String, dynamic> j) => TripRecord(
@@ -186,5 +212,9 @@ class TripRecord {
     ],
     current: j['current'] as int,
     route: [for (final p in j['route'] as List) _unll(p)],
+    prayed: [
+      for (final w in j['prayed'] as List)
+        PrayedWindow(Prayer.values.byName(w['prayer']), _d(w['end'])!),
+    ],
   );
 }

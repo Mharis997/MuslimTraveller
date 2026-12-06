@@ -104,6 +104,7 @@ class TripSession extends ChangeNotifier {
   }
 
   Future<void> startJourney() {
+    if (trip.current >= trip.legs.length - 1) return Future.value();
     leg.actualDeparture = _now();
     trip.current++;
     progress = null;
@@ -117,47 +118,76 @@ class TripSession extends ChangeNotifier {
     return _commit();
   }
 
-  /// Prayers of legs already left count as prayed; the unreached tea and fuel
-  /// stops stay, planner-chosen mosques are dropped for the planner to redo.
-  TripRequest replanRequest(LatLng here) => TripRequest(
-    origin: here,
-    destination: trip.destination.location,
-    departure: _now(),
-    alreadyPrayed: {
-      for (final l in trip.legs)
-        if (l.actualDeparture != null) ...l.covers,
-    },
-    userStops: [
-      for (var i = trip.current; i < trip.legs.length; i++)
-        if (trip.legs[i].actualArrival == null &&
-            (trip.legs[i].type == StopType.tea ||
-                trip.legs[i].type == StopType.fuel))
-          Stop(
-            id: 'user-$i',
-            type: trip.legs[i].type!,
-            name: trip.legs[i].name,
-            location: trip.legs[i].to,
-            dwell: trip.legs[i].plannedDeparture!.difference(
-              trip.legs[i].plannedArrival,
+  /// Prayers of legs reached count as prayed while their window is still
+  /// open (the planner skips only windows open at planning time). Unreached
+  /// tea and fuel stops stay; planner-chosen mosques are dropped.
+  TripRequest replanRequest(LatLng here) {
+    final now = _now();
+    return TripRequest(
+      origin: here,
+      destination: trip.destination.location,
+      departure: now,
+      alreadyPrayed: {
+        for (final w in trip.prayed)
+          if (w.end.isAfter(now)) w.prayer,
+        for (final l in trip.legs)
+          if (l.actualArrival != null)
+            for (var k = 0; k < l.covers.length; k++)
+              if (l.coversUntil[k].isAfter(now)) l.covers[k],
+      },
+      userStops: [
+        for (var i = trip.current; i < trip.legs.length; i++)
+          if (trip.legs[i].actualArrival == null &&
+              (trip.legs[i].type == StopType.tea ||
+                  trip.legs[i].type == StopType.fuel))
+            Stop(
+              id: 'user-$i',
+              type: trip.legs[i].type!,
+              name: trip.legs[i].name,
+              location: trip.legs[i].to,
+              dwell: trip.legs[i].plannedDeparture!.difference(
+                trip.legs[i].plannedArrival,
+              ),
+              userAdded: true,
             ),
-            userAdded: true,
-          ),
-    ],
-  );
+      ],
+    );
+  }
+
+  /// Keeps a reached current leg (the user is parked there) and moves on to
+  /// the next; an unreached one is replaced.
+  void _leaveReached() {
+    if (leg.actualArrival == null || trip.current >= trip.legs.length - 1) {
+      return;
+    }
+    leg.actualDeparture ??= _now();
+    trip.current++;
+  }
 
   /// [p] starts at the current position, so its first leg replaces the
-  /// current one. The record's overview [TripRecord.route] is left as is.
+  /// current one unless that is already reached. The record's overview
+  /// [TripRecord.route] is left as is.
   Future<void> continueWith(Planned p) {
+    _leaveReached();
     trip.legs = [
       ...trip.legs.sublist(0, trip.current),
       ...TripRecord.legsFromPlan(p, trip.destination),
     ];
     progress = null;
+    _qualifying = null;
     return _commit();
   }
 
+  /// Drops the stops still ahead: one destination leg over their geometry.
   Future<void> continueToDestination() {
-    final d = trip.legs.last;
+    _leaveReached();
+    final rest = trip.legs.sublist(trip.current);
+    final dropped = rest.sublist(0, rest.length - 1);
+    final d = rest.last;
+    var dwell = Duration.zero;
+    for (final l in dropped) {
+      dwell += l.plannedDeparture!.difference(l.plannedArrival);
+    }
     trip.legs = [
       ...trip.legs.sublist(0, trip.current),
       TripLeg(
@@ -165,15 +195,21 @@ class TripSession extends ChangeNotifier {
         to: d.to,
         type: null,
         covers: const [],
-        plannedStart: d.plannedStart,
-        plannedArrival: d.plannedArrival,
+        coversUntil: const [],
+        plannedStart: rest.first.plannedStart,
+        plannedArrival: d.plannedArrival.subtract(dwell),
         plannedDeparture: null,
         windowEnd: null,
-        points: d.points,
-        distanceMeters: d.distanceMeters,
+        points: [
+          for (var i = 0; i < rest.length; i++)
+            ...rest[i].points.skip(i == 0 ? 0 : 1),
+        ],
+        distanceMeters: rest.fold(0, (a, l) => a + l.distanceMeters),
+        actualArrival: d.actualArrival,
       ),
     ];
     progress = null;
+    _qualifying = null;
     return _commit();
   }
 }

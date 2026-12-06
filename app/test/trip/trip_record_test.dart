@@ -1,9 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:muslim_traveller/trip/trip_controller.dart';
 import 'package:muslim_traveller/trip/trip_record.dart';
 import 'package:muslim_traveller/trip/trip_store.dart';
 import 'package:planner/planner.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../fakes.dart';
 import 'trip_fixtures.dart';
 
 TripRecord rec() =>
@@ -18,6 +20,10 @@ void main() {
     expect(t.legs[0].type, StopType.mosque);
     expect(t.legs[0].covers, [Prayer.dhuhr]);
     expect(t.legs[0].windowEnd, DateTime.utc(2026, 6, 1, 15));
+    expect(t.legs[0].coversUntil, [DateTime.utc(2026, 6, 1, 15)]);
+    expect(t.prayed.map((w) => (w.prayer, w.end)), [
+      (Prayer.fajr, DateTime.utc(2026, 6, 1, 11)),
+    ]);
     expect(t.legs[0].plannedArrival, p.timeline.arrivalAt(0));
     expect(t.legs[0].plannedDeparture, p.timeline.departureFrom(0));
     expect(t.legs[0].plannedStart, t0);
@@ -41,6 +47,8 @@ void main() {
     expect(u.legs[0].actualDeparture, t.legs[0].actualDeparture);
     expect(u.legs[0].type, StopType.mosque);
     expect(u.origin.name, 'Home');
+    expect(u.prayed.single.prayer, Prayer.fajr);
+    expect(u.legs[0].coversUntil, t.legs[0].coversUntil);
   });
 
   test('active_trip_survives_reload', () async {
@@ -56,5 +64,68 @@ void main() {
     final ended = await TripStore.load();
     expect(ended.active, isNull);
     expect(ended.history.length, 1);
+  });
+
+  test('from_plan_with_real_planner', () async {
+    LatLng along(double f) => LatLng(24.86 + 2.25 * f, 67.01);
+    final settings = defaultSettings(countryIso2: 'PK', madhab: Madhab2.hanafi);
+    final places = FakePlaces()
+      ..along['mosque'] = [
+        PlaceCandidate(placeId: 'M1', name: 'M1', location: along(0.28)),
+      ]
+      ..nearby = [
+        PlaceCandidate(placeId: 'Near', name: 'Near', location: along(0.95)),
+      ];
+    final now = DateTime.utc(2026, 6, 1, 8);
+    final windows = FixedWindowSource([
+      PrayerWindow(
+        Prayer.asr,
+        DateTime.utc(2026, 6, 1, 9),
+        DateTime.utc(2026, 6, 1, 10, 30),
+      ),
+    ]);
+    final r =
+        await TripPlanner(
+          FakeRoutes(),
+          places,
+          windows,
+          settings,
+          now: () => now,
+        ).plan(
+          TripRequest(origin: along(0), destination: along(1), departure: now),
+        );
+    final plan = r as Planned;
+    final t = TripRecord.fromPlan(
+      plan,
+      NamedPlace('A', along(0)),
+      NamedPlace('B', along(1)),
+      id: 'r',
+      startedAt: now,
+    );
+    expect(t.legs.length, plan.stops.length + 1);
+    expect(t.legs.first.covers, [Prayer.asr]);
+    expect(t.legs.first.windowEnd, DateTime.utc(2026, 6, 1, 10, 30));
+    expect(t.legs.last.type, isNull);
+  });
+
+  test('store_tolerates_corrupt_json', () async {
+    SharedPreferences.setMockInitialValues({
+      'trips': 'not json',
+      'activeTrip': 'a',
+    });
+    var s = await TripStore.load();
+    expect(s.history, isEmpty);
+    expect(s.active, isNull);
+    SharedPreferences.setMockInitialValues({
+      'trips': '[{"id":"a"}]',
+      'activeTrip': 'a',
+    });
+    s = await TripStore.load();
+    expect(s.history, isEmpty);
+    expect(s.active, isNull);
+    expect(
+      (await SharedPreferences.getInstance()).getString('trips'),
+      '[{"id":"a"}]',
+    );
   });
 }

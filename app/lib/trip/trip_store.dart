@@ -15,13 +15,18 @@ class TripStore {
   static Future<TripStore> load() async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString('trips');
-    final trips = raw == null
-        ? <TripRecord>[]
-        : [
-            for (final j in jsonDecode(raw) as List)
-              TripRecord.fromJson(Map<String, dynamic>.from(j as Map)),
-          ];
-    return TripStore._(prefs, trips, prefs.getString('activeTrip'));
+    try {
+      final trips = raw == null
+          ? <TripRecord>[]
+          : [
+              for (final j in jsonDecode(raw) as List)
+                TripRecord.fromJson(Map<String, dynamic>.from(j as Map)),
+            ];
+      return TripStore._(prefs, trips, prefs.getString('activeTrip'));
+    } catch (_) {
+      // Corrupt or old data: start empty; the raw value stays until a save.
+      return TripStore._(prefs, [], null);
+    }
   }
 
   List<TripRecord> get history => List.unmodifiable(_trips);
