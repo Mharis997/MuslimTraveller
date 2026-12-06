@@ -9,3 +9,4 @@ const overpassBases = [
 ];
 const photonBase = 'https://photon.komoot.io';
 const nominatimBase = 'https://nominatim.openstreetmap.org';
+const osmTileUrl = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';

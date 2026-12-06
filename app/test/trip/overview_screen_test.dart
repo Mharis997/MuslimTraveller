@@ -8,6 +8,7 @@ import 'package:muslim_traveller/strings.dart';
 import 'package:muslim_traveller/trip/edit_screen.dart';
 import 'package:muslim_traveller/trip/format.dart';
 import 'package:muslim_traveller/trip/overview_screen.dart';
+import 'package:muslim_traveller/trip/route_map.dart';
 import 'package:muslim_traveller/trip/trip_controller.dart';
 import 'package:planner/planner.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -132,7 +133,7 @@ void main() {
     expect(c.userStops.single.type, StopType.mosque);
   });
 
-  testWidgets('accept_launches_maps_to_first_stop', (t) async {
+  testWidgets('accept_launches_maps_link', (t) async {
     final (c, _, d) = await planned();
     final got = <Uri>[];
     Future<bool> launch(Uri u) async {
@@ -144,7 +145,7 @@ void main() {
     await t.tap(find.text(S.accept));
     await t.pump();
     final at = d.plan.stops.first.location;
-    expect('${got.single}', 'google.navigation:q=${at.lat},${at.lng}&mode=d');
+    expect(got.single, mapsLink(at));
 
     // No stops: the destination.
     final route = RouteResult([
@@ -162,7 +163,7 @@ void main() {
     await t.tap(find.text(S.accept));
     await t.pump();
     final b = along(1);
-    expect('${got.last}', 'google.navigation:q=${b.lat},${b.lng}&mode=d');
+    expect(got.last, mapsLink(b));
   });
 
   testWidgets('accept_failure_shows_snackbar', (t) async {

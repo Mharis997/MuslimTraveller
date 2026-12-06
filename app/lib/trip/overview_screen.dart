@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../strings.dart';
 import 'format.dart';
+import 'route_map.dart';
 import 'trip_controller.dart';
 
 /// The planned trip: map, stops with times, how each prayer is met.
@@ -18,8 +19,8 @@ class OverviewScreen extends StatefulWidget {
     required this.controller,
     Widget Function(Planned)? mapBuilder,
     Future<bool> Function(Uri)? launch,
-  }) : mapBuilder = mapBuilder ?? _googleMap,
-       launch = launch ?? launchUrl;
+  }) : mapBuilder = mapBuilder ?? _routeMap,
+       launch = launch ?? _launchExternal;
   final Planned plan;
   final List<String> notices;
   final TripController controller;
@@ -103,16 +104,14 @@ class _OverviewScreenState extends State<OverviewScreen> {
     if (alt != null) await c.swapMosque(s, alt);
   }
 
-  // shortcut: Accept only opens Google Maps to the first stop; tracking, notifications and per-leg flow arrive in Plan 4
+  // shortcut: Accept only hands off to Google Maps to the first stop; tracking, notifications and per-leg flow arrive in Plan 4
   Future<void> _accept() async {
     final at = _plan.stops.isEmpty
         ? _plan.route.legs.last.points.last
         : _plan.stops.first.location;
     var ok = false;
     try {
-      ok = await widget.launch(
-        Uri.parse('google.navigation:q=${at.lat},${at.lng}&mode=d'),
-      );
+      ok = await widget.launch(mapsLink(at));
     } catch (_) {}
     if (!ok && mounted) {
       ScaffoldMessenger.of(context)
@@ -190,5 +189,17 @@ class _OverviewScreenState extends State<OverviewScreen> {
   }
 }
 
-// Task 4 replaces this with the OSM map.
-Widget _googleMap(Planned p) => const SizedBox();
+Future<bool> _launchExternal(Uri uri) =>
+    launchUrl(uri, mode: LaunchMode.externalApplication);
+
+Widget _routeMap(Planned p) {
+  final line = [for (final l in p.route.legs) ...l.points];
+  return RouteMap(
+    line: line,
+    markers: [
+      if (line.isNotEmpty) RouteMarker(line.first, null),
+      for (final s in p.stops) RouteMarker(s.location, s.type),
+      if (line.isNotEmpty) RouteMarker(line.last, null),
+    ],
+  );
+}
