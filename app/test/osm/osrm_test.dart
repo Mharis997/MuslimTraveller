@@ -105,14 +105,19 @@ void main() {
     expect(r.legs[1].points.length, 3);
   });
 
-  test('osrm_not_ok_throws', () {
-    final c = MockClient(
-      (r) async => http.Response(
-        jsonEncode({'code': 'NoRoute', 'message': 'Impossible route'}),
-        200,
-      ),
-    );
-    expect(
+  test('osrm_not_ok_throws', () async {
+    var calls = 0;
+    final c = MockClient((r) async {
+      calls++;
+      return http.Response(
+        jsonEncode({
+          'code': 'NoRoute',
+          'message': 'Impossible route between points',
+        }),
+        400,
+      );
+    });
+    await expectLater(
       OsrmRouteProvider(OsmHttp(client: c)).route(_a, _b, [], _t),
       throwsA(
         isA<MapServiceException>().having(
@@ -122,6 +127,38 @@ void main() {
         ),
       ),
     );
+    expect(calls, 1);
+  });
+
+  test('osrm_400_non_json_falls_back', () async {
+    var calls = 0;
+    final c = MockClient((r) async {
+      calls++;
+      return calls == 1
+          ? http.Response('<html>', 400)
+          : http.Response(
+              jsonEncode({
+                'code': 'Ok',
+                'routes': [
+                  {
+                    'legs': [
+                      {
+                        'duration': 1,
+                        'distance': 1,
+                        'steps': [
+                          _step([_a, _b]),
+                        ],
+                      },
+                    ],
+                  },
+                ],
+              }),
+              200,
+            );
+    });
+    final r = await OsrmRouteProvider(OsmHttp(client: c)).route(_a, _b, [], _t);
+    expect(r.legs.length, 1);
+    expect(calls, 2);
   });
 
   test('osrm_falls_back_then_fails', () {

@@ -27,6 +27,7 @@ class OsrmRouteProvider implements RouteProvider {
       osrmBases,
       '/route/v1/driving/$coords?overview=false&steps=true&geometries=polyline',
       budget: budget,
+      accept: const {200, 400}, // OSRM answers NoRoute/InvalidValue with 400
     );
     if (json is! Map ||
         json['code'] != 'Ok' ||

@@ -29,16 +29,18 @@ class OsmHttp {
   final http.Client _client;
   final Duration timeout;
 
-  /// Tries each base in order; the first 200 body that parses as JSON wins.
+  /// Tries each base in order; the first [accept]ed-status body that parses as JSON wins.
   Future<Object?> getJson(
     String service,
     List<String> bases,
     String pathAndQuery, {
     RequestBudget? budget,
+    Set<int> accept = const {200},
   }) => _try(
     service,
     bases,
     budget,
+    accept,
     (b) => _client.get(Uri.parse('$b$pathAndQuery')),
   );
 
@@ -48,10 +50,12 @@ class OsmHttp {
     List<String> bases,
     Map<String, String> form, {
     RequestBudget? budget,
+    Set<int> accept = const {200},
   }) => _try(
     service,
     bases,
     budget,
+    accept,
     (b) => _client.post(Uri.parse(b), body: form),
   );
 
@@ -59,6 +63,7 @@ class OsmHttp {
     String service,
     List<String> bases,
     RequestBudget? budget,
+    Set<int> accept,
     Future<http.Response> Function(String base) send,
   ) async {
     var reason = 'no servers';
@@ -66,7 +71,7 @@ class OsmHttp {
       budget?.spend();
       try {
         final r = await send(b).timeout(timeout);
-        if (r.statusCode != 200) {
+        if (!accept.contains(r.statusCode)) {
           reason = 'HTTP ${r.statusCode}';
           continue;
         }
