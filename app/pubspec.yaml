@@ -44,6 +44,7 @@ dependencies:
     path: ../packages/planner
   flutter_map: ^8.4.0
   latlong2: ^0.10.1
+  wakelock_plus: ^1.8.0
 
 dev_dependencies:
   flutter_test:

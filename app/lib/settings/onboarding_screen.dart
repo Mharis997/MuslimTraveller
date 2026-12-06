@@ -6,6 +6,7 @@ import '../osm/photon.dart';
 import '../strings.dart';
 import '../trip/edit_screen.dart';
 import '../trip/trip_controller.dart';
+import '../trip/trip_store.dart';
 import 'settings_screen.dart';
 import 'settings_store.dart';
 
@@ -36,9 +37,11 @@ class OnboardingScreen extends StatefulWidget {
     required this.store,
     required this.trip,
     required this.detectCountry,
+    this.trips,
   });
   final SettingsStore store;
   final TripController trip;
+  final TripStore? trips;
   final Future<String> Function() detectCountry;
 
   @override
@@ -82,8 +85,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     if (!mounted) return;
     await Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(
-        builder: (_) =>
-            EditScreen(store: widget.store, controller: widget.trip),
+        builder: (_) => EditScreen(
+          store: widget.store,
+          controller: widget.trip,
+          trips: widget.trips,
+        ),
       ),
     );
   }

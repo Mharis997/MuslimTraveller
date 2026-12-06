@@ -10,10 +10,14 @@ import 'settings/settings_store.dart';
 import 'strings.dart';
 import 'trip/edit_screen.dart';
 import 'trip/trip_controller.dart';
+import 'trip/trip_screen.dart';
+import 'trip/trip_session.dart';
+import 'trip/trip_store.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final store = await SettingsStore.load();
+  final trips = await TripStore.load();
   final http = OsmHttp(); // one http.Client for the app's lifetime
   final cache = <String, List<PlaceCandidate>>{}; // session place cache
   final photon = PhotonSearch(http);
@@ -40,6 +44,7 @@ Future<void> main() async {
   runApp(
     MuslimTravellerApp(
       store: store,
+      trips: trips,
       trip: trip,
       detectCountry: () => detectCountryFromGps(photon),
     ),
@@ -50,22 +55,43 @@ class MuslimTravellerApp extends StatelessWidget {
   const MuslimTravellerApp({
     super.key,
     required this.store,
+    required this.trips,
     required this.trip,
     required this.detectCountry,
   });
   final SettingsStore store;
+  final TripStore trips;
   final TripController trip;
   final Future<String> Function() detectCountry;
 
+  Widget _edit(BuildContext _) =>
+      EditScreen(store: store, controller: trip, trips: trips);
+
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: S.appName,
-    home: store.value.onboarded
-        ? EditScreen(store: store, controller: trip)
-        : OnboardingScreen(
-            store: store,
-            trip: trip,
-            detectCountry: detectCountry,
-          ),
-  );
+  Widget build(BuildContext context) {
+    final active = store.value.onboarded ? trips.active : null;
+    return MaterialApp(
+      title: S.appName,
+      home: active != null
+          ? TripScreen(
+              session: TripSession(
+                active,
+                trips,
+                margin: store.value.toPlanner().margin,
+                now: trip.now,
+              ),
+              planner: trip.planner,
+              keepScreenOn: store.value.keepScreenOn,
+              exitTo: _edit,
+            )
+          : store.value.onboarded
+          ? _edit(context)
+          : OnboardingScreen(
+              store: store,
+              trip: trip,
+              trips: trips,
+              detectCountry: detectCountry,
+            ),
+    );
+  }
 }

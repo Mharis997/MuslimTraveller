@@ -81,6 +81,11 @@ class SettingsScreen extends StatelessWidget {
                 ],
               ),
             ),
+            SwitchListTile(
+              title: const Text(S.keepScreenOn),
+              value: s.keepScreenOn,
+              onChanged: (v) => store.save(s.copyWith(keepScreenOn: v)),
+            ),
           ],
         ),
       );

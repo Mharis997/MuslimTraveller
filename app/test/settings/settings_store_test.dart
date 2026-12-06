@@ -1,5 +1,7 @@
 import 'package:adhan_dart/adhan_dart.dart' as adhan;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:muslim_traveller/settings/settings_screen.dart';
 import 'package:muslim_traveller/settings/settings_store.dart';
 import 'package:planner/planner.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -17,6 +19,7 @@ void main() {
       adhan.CalculationMethod.muslimWorldLeague,
     );
     expect(v.ishaDeadline, IshaDeadline.fajr);
+    expect(v.keepScreenOn, false);
   });
 
   test('round_trip_persists', () async {
@@ -27,6 +30,7 @@ void main() {
       methodOverride: 'egyptian',
       combineOverride: false,
       ishaDeadline: IshaDeadline.midnight,
+      keepScreenOn: true,
     );
     await (await SettingsStore.load()).save(s);
     expect((await SettingsStore.load()).value, s);
@@ -76,5 +80,17 @@ void main() {
     );
     expect(p.combine, false);
     expect(p.ishaDeadline, IshaDeadline.midnight);
+  });
+
+  testWidgets('keep_screen_on_switch', (t) async {
+    final store = await SettingsStore.load();
+    // The method dropdown needs a wide screen (pre-existing layout).
+    t.view.physicalSize = const Size(4800, 6000);
+    addTearDown(t.view.reset);
+    await t.pumpWidget(MaterialApp(home: SettingsScreen(store: store)));
+    await t.tap(find.text('Keep screen on'));
+    await t.pumpAndSettle();
+    expect(store.value.keepScreenOn, isTrue);
+    expect((await SettingsStore.load()).value.keepScreenOn, isTrue);
   });
 }

@@ -10,6 +10,13 @@ String hhmm(DateTime utc, {Duration? offset}) {
   return '${_two(t.hour)}:${_two(t.minute)}';
 }
 
+/// [d] as `h:mm`.
+String hoursMinutes(Duration d) =>
+    '${d.inHours}:${_two(d.inMinutes.remainder(60))}';
+
+/// [meters] as kilometres with one decimal.
+String km(int meters) => (meters / 1000).toStringAsFixed(1);
+
 String coverageLabel(PrayerCoverage c, List<Stop> stops) => switch (c.kind) {
   CoverageKind.stop => S.atStop(stops[c.stopIndex!].name),
   CoverageKind.destination => S.atDestination,

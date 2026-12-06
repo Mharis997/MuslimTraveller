@@ -2,6 +2,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart' as ll;
 import 'package:material_ui/material_ui.dart';
 import 'package:planner/planner.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../osm/endpoints.dart';
 
@@ -10,6 +11,10 @@ Uri mapsLink(LatLng to) => Uri.parse(
   'https://www.google.com/maps/dir/?api=1'
   '&destination=${to.lat},${to.lng}&travelmode=driving',
 );
+
+/// Opens [uri] outside the app (a new tab on the web).
+Future<bool> launchExternal(Uri uri) =>
+    launchUrl(uri, mode: LaunchMode.externalApplication);
 
 /// A pin on the overview map; [type] null means start or destination.
 class RouteMarker {

@@ -17,7 +17,7 @@ class TripSession extends ChangeNotifier {
   final TripRecord trip;
   final TripStore store;
   final Duration margin;
-  final DateTime Function() _now;
+  final DateTime Function() now;
   LegProgress? progress;
   DateTime? _qualifying;
 
@@ -26,7 +26,7 @@ class TripSession extends ChangeNotifier {
     this.store, {
     required this.margin,
     DateTime Function()? now,
-  }) : _now = now ?? DateTime.now;
+  }) : now = now ?? DateTime.now;
 
   TripLeg get leg => trip.legs[trip.current];
   bool get finished => trip.endedAt != null;
@@ -44,9 +44,9 @@ class TripSession extends ChangeNotifier {
     if (l.actualArrival == null &&
         distanceMeters(p, l.to) <= 150 &&
         speedMps < 2) {
-      final now = _now();
-      _qualifying ??= now;
-      if (now.difference(_qualifying!) >= const Duration(seconds: 60)) {
+      final t = now();
+      _qualifying ??= t;
+      if (t.difference(_qualifying!) >= const Duration(seconds: 60)) {
         _qualifying = null;
         arrived(); // saves and notifies
         return;
@@ -84,7 +84,7 @@ class TripSession extends ChangeNotifier {
     final secs = l.plannedArrival.difference(l.plannedStart).inSeconds;
     final speed = secs > 0 ? l.distanceMeters / secs : 0.0;
     final eta = speed > 0
-        ? _now().add(Duration(seconds: (remaining / speed).round()))
+        ? now().add(Duration(seconds: (remaining / speed).round()))
         : l.plannedArrival;
     return LegProgress(done, remaining, eta);
   }
@@ -95,17 +95,17 @@ class TripSession extends ChangeNotifier {
   }
 
   Future<void> arrived() {
-    leg.actualArrival = _now();
+    leg.actualArrival = now();
     if (trip.current == trip.legs.length - 1) {
       trip.completed = true;
-      trip.endedAt = _now();
+      trip.endedAt = now();
     }
     return _commit();
   }
 
   Future<void> startJourney() {
     if (trip.current >= trip.legs.length - 1) return Future.value();
-    leg.actualDeparture = _now();
+    leg.actualDeparture = now();
     trip.current++;
     progress = null;
     _qualifying = null;
@@ -113,7 +113,7 @@ class TripSession extends ChangeNotifier {
   }
 
   Future<void> endTrip() {
-    trip.endedAt = _now();
+    trip.endedAt = now();
     trip.completed = false;
     return _commit();
   }
@@ -122,18 +122,18 @@ class TripSession extends ChangeNotifier {
   /// open (the planner skips only windows open at planning time). Unreached
   /// tea and fuel stops stay; planner-chosen mosques are dropped.
   TripRequest replanRequest(LatLng here) {
-    final now = _now();
+    final t = now();
     return TripRequest(
       origin: here,
       destination: trip.destination.location,
-      departure: now,
+      departure: t,
       alreadyPrayed: {
         for (final w in trip.prayed)
-          if (w.end.isAfter(now)) w.prayer,
+          if (w.end.isAfter(t)) w.prayer,
         for (final l in trip.legs)
           if (l.actualArrival != null)
             for (var k = 0; k < l.covers.length; k++)
-              if (l.coversUntil[k].isAfter(now)) l.covers[k],
+              if (l.coversUntil[k].isAfter(t)) l.covers[k],
       },
       userStops: [
         for (var i = trip.current; i < trip.legs.length; i++)
@@ -160,7 +160,7 @@ class TripSession extends ChangeNotifier {
     if (leg.actualArrival == null || trip.current >= trip.legs.length - 1) {
       return;
     }
-    leg.actualDeparture ??= _now();
+    leg.actualDeparture ??= now();
     trip.current++;
   }
 

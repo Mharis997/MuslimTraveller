@@ -40,6 +40,7 @@ class AppSettings {
   final String? methodOverride;
   final bool? combineOverride;
   final IshaDeadline ishaDeadline;
+  final bool keepScreenOn;
 
   const AppSettings({
     this.onboarded = false,
@@ -48,6 +49,7 @@ class AppSettings {
     this.methodOverride,
     this.combineOverride,
     this.ishaDeadline = IshaDeadline.fajr,
+    this.keepScreenOn = false,
   });
 
   /// Pass null to clear an override: the overrides are set through
@@ -61,6 +63,7 @@ class AppSettings {
     bool? combineOverride,
     bool clearCombine = false,
     IshaDeadline? ishaDeadline,
+    bool? keepScreenOn,
   }) => AppSettings(
     onboarded: onboarded ?? this.onboarded,
     countryIso2: countryIso2 ?? this.countryIso2,
@@ -72,6 +75,7 @@ class AppSettings {
         ? null
         : (combineOverride ?? this.combineOverride),
     ishaDeadline: ishaDeadline ?? this.ishaDeadline,
+    keepScreenOn: keepScreenOn ?? this.keepScreenOn,
   );
 
   PlannerSettings toPlanner({LatLng? at}) {
@@ -107,7 +111,8 @@ class AppSettings {
       other.madhab == madhab &&
       other.methodOverride == methodOverride &&
       other.combineOverride == combineOverride &&
-      other.ishaDeadline == ishaDeadline;
+      other.ishaDeadline == ishaDeadline &&
+      other.keepScreenOn == keepScreenOn;
 
   @override
   int get hashCode => Object.hash(
@@ -117,6 +122,7 @@ class AppSettings {
     methodOverride,
     combineOverride,
     ishaDeadline,
+    keepScreenOn,
   );
 }
 
@@ -161,6 +167,7 @@ class SettingsStore extends ChangeNotifier {
                   pick(IshaDeadline.values, 'ishaDeadline', IshaDeadline.fajr),
             ) ??
             IshaDeadline.fajr,
+        keepScreenOn: safe(() => p.getBool('keepScreenOn')) ?? false,
       ),
     );
   }
@@ -172,6 +179,7 @@ class SettingsStore extends ChangeNotifier {
     await _setOrRemove('methodOverride', s.methodOverride);
     await _setOrRemove('combineOverride', s.combineOverride);
     await _prefs.setString('ishaDeadline', s.ishaDeadline.name);
+    await _prefs.setBool('keepScreenOn', s.keepScreenOn);
     // Last, so a partial write never leaves onboarded=true with stale answers.
     await _prefs.setBool('onboarded', s.onboarded);
     notifyListeners();

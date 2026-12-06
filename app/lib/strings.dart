@@ -71,4 +71,25 @@ abstract final class S {
   static const atDestination = 'At destination';
   static const prayedBefore = 'Already prayed';
   static String atRisk(String reason) => 'At risk: $reason';
+
+  static const openInMaps = 'Open in Google Maps';
+  static const arrived = 'Arrived';
+  static const startJourney = 'Start journey';
+  static const endTrip = 'End trip';
+  static const endTripQuestion = 'End this trip now?';
+  static const cancel = 'Cancel';
+  static const tripCompleted = 'Trip completed';
+  static const keepScreenOn = 'Keep screen on';
+  static const replan = 'Re-plan';
+  static String prayerAtRisk(Prayer p) => '${prayerName(p)} at risk';
+  static String eta(String t) => 'ETA $t';
+  static String destinationEta(String name, String t) => '$name · ETA $t';
+  static String kmLine(String done, String left) =>
+      '$done km done · $left km to go';
+  static String prayBy(Prayer p, String t) => '${prayerName(p)} by $t';
+  static String tripStart(String t) => 'Trip start $t';
+  static String legStart(String t) => 'Leg start $t';
+  static String elapsed(String d) => 'Elapsed $d';
+  static String arrivedAt(String t) => 'Arrived at $t';
+  static String prayersDue(String names) => 'Prayers due: $names';
 }

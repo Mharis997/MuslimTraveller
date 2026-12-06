@@ -1,11 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:planner/planner.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../strings.dart';
 import 'format.dart';
 import 'route_map.dart';
 import 'trip_controller.dart';
+import 'trip_record.dart';
+import 'trip_store.dart';
 
 /// The planned trip: map, stops with times, how each prayer is met.
 ///
@@ -19,13 +20,20 @@ class OverviewScreen extends StatefulWidget {
     required this.controller,
     Widget Function(Planned)? mapBuilder,
     Future<bool> Function(Uri)? launch,
+    this.trips,
+    this.tripScreen,
   }) : mapBuilder = mapBuilder ?? _routeMap,
-       launch = launch ?? _launchExternal;
+       launch = launch ?? launchExternal;
   final Planned plan;
   final List<String> notices;
   final TripController controller;
   final Widget Function(Planned) mapBuilder;
   final Future<bool> Function(Uri) launch;
+
+  /// With both set, Accept starts the trip: it is saved and [tripScreen]
+  /// replaces this screen.
+  final TripStore? trips;
+  final Widget Function(TripRecord)? tripScreen;
 
   @override
   State<OverviewScreen> createState() => _OverviewScreenState();
@@ -36,6 +44,7 @@ class _OverviewScreenState extends State<OverviewScreen> {
   late Planned _plan = widget.plan;
   late List<String> _notices = widget.notices;
   late PlanState _seen;
+  bool _starting = false;
 
   @override
   void initState() {
@@ -104,18 +113,43 @@ class _OverviewScreenState extends State<OverviewScreen> {
     if (alt != null) await c.swapMosque(s, alt);
   }
 
-  // shortcut: Accept only hands off to Google Maps to the first stop; tracking, notifications and per-leg flow arrive in Plan 4
   Future<void> _accept() async {
     final at = _plan.stops.isEmpty
         ? _plan.route.legs.last.points.last
         : _plan.stops.first.location;
+    final messenger = ScaffoldMessenger.of(context);
+    // Opened first, still inside the tap, so the browser allows the tab.
+    final launched = Future.sync(() => widget.launch(mapsLink(at)));
+    final trips = widget.trips, screen = widget.tripScreen;
+    final o = c.origin, d = c.destination;
+    if (trips != null &&
+        screen != null &&
+        o != null &&
+        d != null &&
+        !_starting) {
+      _starting = true; // one trip per Accept, however often it is tapped
+      final now = c.now();
+      final r = TripRecord.fromPlan(
+        _plan,
+        o,
+        d,
+        id: '${now.microsecondsSinceEpoch}',
+        startedAt: now,
+      );
+      final nav = Navigator.of(context), self = ModalRoute.of(context);
+      await trips.save(r);
+      // Edit stays underneath, for when the trip ends.
+      nav.pushAndRemoveUntil(
+        MaterialPageRoute<void>(builder: (_) => screen(r)),
+        (route) => route.isFirst && route != self,
+      );
+    }
     var ok = false;
     try {
-      ok = await widget.launch(mapsLink(at));
+      ok = await launched;
     } catch (_) {}
-    if (!ok && mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text(S.mapsFailed)));
+    if (!ok) {
+      messenger.showSnackBar(const SnackBar(content: Text(S.mapsFailed)));
     }
   }
 
@@ -188,9 +222,6 @@ class _OverviewScreenState extends State<OverviewScreen> {
     );
   }
 }
-
-Future<bool> _launchExternal(Uri uri) =>
-    launchUrl(uri, mode: LaunchMode.externalApplication);
 
 Widget _routeMap(Planned p) {
   final line = [for (final l in p.route.legs) ...l.points];

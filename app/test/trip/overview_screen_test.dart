@@ -10,6 +10,7 @@ import 'package:muslim_traveller/trip/format.dart';
 import 'package:muslim_traveller/trip/overview_screen.dart';
 import 'package:muslim_traveller/trip/route_map.dart';
 import 'package:muslim_traveller/trip/trip_controller.dart';
+import 'package:muslim_traveller/trip/trip_store.dart';
 import 'package:planner/planner.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -74,12 +75,15 @@ OverviewScreen overview(
   Planned plan, {
   List<String> notices = const [],
   Future<bool> Function(Uri)? launch,
+  TripStore? trips,
 }) => OverviewScreen(
   plan: plan,
   notices: notices,
   controller: c,
   mapBuilder: stubMap,
   launch: launch,
+  trips: trips,
+  tripScreen: (r) => Text('TRIP ${r.id}'),
 );
 
 /// Edit, which pushes a stub-map overview when planning is done.
@@ -164,6 +168,35 @@ void main() {
     await t.pump();
     final b = along(1);
     expect(got.last, mapsLink(b));
+  });
+
+  testWidgets('accept_starts_trip', (t) async {
+    final (c, _, d) = await planned();
+    SharedPreferences.setMockInitialValues({});
+    final trips = await TripStore.load();
+    final got = <Uri>[];
+    await show(
+      t,
+      overview(
+        c,
+        d.plan,
+        trips: trips,
+        launch: (u) async {
+          got.add(u);
+          return true;
+        },
+      ),
+    );
+    await t.tap(find.text(S.accept));
+    await t.pumpAndSettle();
+    final r = trips.active!;
+    expect(r.origin.name, 'A');
+    expect(r.destination.name, 'B');
+    expect(r.legs.map((l) => l.name), [d.plan.stops.single.name, 'B']);
+    expect(find.text('TRIP ${r.id}'), findsOneWidget);
+    expect(find.byType(OverviewScreen), findsNothing);
+    expect(got.single, mapsLink(d.plan.stops.single.location));
+    expect((await TripStore.load()).active!.id, r.id);
   });
 
   testWidgets('accept_failure_shows_snackbar', (t) async {

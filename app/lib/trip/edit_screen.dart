@@ -7,6 +7,9 @@ import '../strings.dart';
 import 'overview_screen.dart';
 import 'place_search_sheet.dart';
 import 'trip_controller.dart';
+import 'trip_screen.dart';
+import 'trip_session.dart';
+import 'trip_store.dart';
 
 class EditScreen extends StatefulWidget {
   const EditScreen({
@@ -14,9 +17,13 @@ class EditScreen extends StatefulWidget {
     required this.store,
     required this.controller,
     this.onPlanned,
+    this.trips,
   });
   final SettingsStore store;
   final TripController controller;
+
+  /// Where Accept saves the trip; null only hands off to Google Maps.
+  final TripStore? trips;
 
   /// Called when planning ends in [Done]; null pushes the overview.
   final void Function(BuildContext, Done)? onPlanned;
@@ -69,8 +76,22 @@ class _EditScreenState extends State<EditScreen> {
 
   void _overview(BuildContext context, Done d) => Navigator.of(context).push(
     MaterialPageRoute<void>(
-      builder: (_) =>
-          OverviewScreen(plan: d.plan, notices: d.notices, controller: c),
+      builder: (_) => OverviewScreen(
+        plan: d.plan,
+        notices: d.notices,
+        controller: c,
+        trips: widget.trips,
+        tripScreen: (r) => TripScreen(
+          session: TripSession(
+            r,
+            widget.trips!,
+            margin: c.settings().margin,
+            now: c.now,
+          ),
+          planner: c.planner,
+          keepScreenOn: widget.store.value.keepScreenOn,
+        ),
+      ),
     ),
   );
 
