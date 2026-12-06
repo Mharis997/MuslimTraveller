@@ -29,18 +29,21 @@ class OsmHttp {
   final http.Client _client;
   final Duration timeout;
 
-  /// Tries each base in order; the first [accept]ed-status body that parses as JSON wins.
+  /// Tries each base in order; the first [accept]ed-status body that parses as JSON
+  /// (and passes [valid], when given) wins.
   Future<Object?> getJson(
     String service,
     List<String> bases,
     String pathAndQuery, {
     RequestBudget? budget,
     Set<int> accept = const {200},
+    bool Function(Object?)? valid,
   }) => _try(
     service,
     bases,
     budget,
     accept,
+    valid,
     (b) => _client.get(Uri.parse('$b$pathAndQuery')),
   );
 
@@ -51,11 +54,13 @@ class OsmHttp {
     Map<String, String> form, {
     RequestBudget? budget,
     Set<int> accept = const {200},
+    bool Function(Object?)? valid,
   }) => _try(
     service,
     bases,
     budget,
     accept,
+    valid,
     (b) => _client.post(Uri.parse(b), body: form),
   );
 
@@ -64,6 +69,7 @@ class OsmHttp {
     List<String> bases,
     RequestBudget? budget,
     Set<int> accept,
+    bool Function(Object?)? valid,
     Future<http.Response> Function(String base) send,
   ) async {
     var reason = 'no servers';
@@ -75,7 +81,12 @@ class OsmHttp {
           reason = 'HTTP ${r.statusCode}';
           continue;
         }
-        return jsonDecode(utf8.decode(r.bodyBytes));
+        final body = jsonDecode(utf8.decode(r.bodyBytes));
+        if (valid != null && !valid(body)) {
+          reason = 'bad response';
+          continue;
+        }
+        return body;
       } on FormatException {
         reason = 'bad response';
       } catch (e) {
