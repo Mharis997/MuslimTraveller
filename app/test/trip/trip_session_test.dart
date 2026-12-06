@@ -125,11 +125,32 @@ void main() {
 
   test('continue_to_destination', () async {
     await s.arrived();
-    await s.startJourney();
+    await s.startJourney(); // driving to tea; m2 still ahead
+    final teaLeg = trip.legs[1].toJson();
     await s.continueToDestination();
-    expect(trip.legs.length, 2);
-    expect(trip.legs.last.type, isNull);
-    expect(trip.legs.last.name, 'Away');
+    // The unreached tea break stays; m2 is dropped into the destination leg.
+    expect(trip.legs.skip(1).map((l) => l.name), ['tea', 'Away']);
+    expect(trip.legs[1].toJson(), teaLeg);
+    final d = trip.legs.last;
+    expect(d.type, isNull);
+    expect(d.covers, isEmpty);
+    expect(d.points.map((p) => p.lng), [0.3, 0.5, 0.9]); // no duplicate join
+    expect(
+      d.distanceMeters,
+      fixturePlan().route.legs
+          .skip(2)
+          .fold<int>(0, (a, l) => a + l.distanceMeters),
+    );
+  });
+
+  test('continue_to_destination_without_user_stops', () async {
+    await s.arrived();
+    await s.startJourney();
+    await s.arrived();
+    await s.startJourney(); // left tea, driving to m2
+    await s.continueToDestination();
+    expect(trip.legs.skip(2).map((l) => l.name), ['Away']);
+    expect(trip.legs.last.points.map((p) => p.lng), [0.3, 0.5, 0.9]);
   });
 
   test('arriving_at_destination_completes', () async {
@@ -174,21 +195,41 @@ void main() {
   test('continue_to_destination_geometry', () async {
     await s.arrived();
     await s.startJourney(); // now driving to tea
-    final oldDest = trip.legs.last;
+    final oldDest = trip.legs.last, oldM2 = trip.legs[2];
     await s.continueToDestination();
-    final d = trip.legs[1];
-    expect(trip.legs.length, 2);
-    expect(d.plannedStart, trip.legs[1].plannedStart);
+    final d = trip.legs[2];
+    expect(trip.legs.length, 3);
+    expect(d.plannedStart, oldM2.plannedStart); // tea's departure
     expect(
       d.plannedArrival,
-      oldDest.plannedArrival.subtract(const Duration(minutes: 30)),
+      oldDest.plannedArrival.subtract(const Duration(minutes: 15)),
     );
+    await s.arrived();
+    await s.startJourney(); // left tea, on the merged leg
     // before the old last stop (lng 0.5), on the dropped m2 leg
     const here = LatLng(0, 0.4);
-    clock = t0;
     s.onPosition(here, 20);
     final truth = distanceMeters(here, const LatLng(0, 0.9));
     expect(s.progress!.remainingMeters, closeTo(truth, 50));
+  });
+
+  test('continue_to_destination_shifts_later_legs', () async {
+    // Unreached m1 is dropped ahead of tea: tea and everything after it move
+    // earlier by m1's dwell; m2's is dropped too.
+    final oldTea = trip.legs[1], oldDest = trip.legs[3];
+    await s.continueToDestination();
+    expect(trip.legs.map((l) => l.name), ['tea', 'Away']);
+    final tea = trip.legs[0];
+    expect(tea.plannedStart, t0);
+    expect(tea.points.map((p) => p.lng), [0.0, 0.1, 0.3]);
+    const dwell = Duration(minutes: 15);
+    expect(tea.plannedArrival, oldTea.plannedArrival.subtract(dwell));
+    expect(tea.plannedDeparture, oldTea.plannedDeparture!.subtract(dwell));
+    expect(trip.legs[1].plannedStart, tea.plannedDeparture);
+    expect(
+      trip.legs[1].plannedArrival,
+      oldDest.plannedArrival.subtract(dwell * 2),
+    );
   });
 
   test('start_journey_on_destination_is_noop', () async {

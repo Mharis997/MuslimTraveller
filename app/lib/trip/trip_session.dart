@@ -178,36 +178,50 @@ class TripSession extends ChangeNotifier {
     return _commit();
   }
 
-  /// Drops the stops still ahead: one destination leg over their geometry.
+  /// Drops the planner's mosques and prayer stops still ahead; unreached tea
+  /// and fuel stops stay (the planner only ever adds mosques and prayer
+  /// stops). A dropped leg's route merges into the next kept leg, and every
+  /// later time moves earlier by the dropped dwell.
   Future<void> continueToDestination() {
     _leaveReached();
     final rest = trip.legs.sublist(trip.current);
-    final dropped = rest.sublist(0, rest.length - 1);
-    final d = rest.last;
-    var dwell = Duration.zero;
-    for (final l in dropped) {
-      dwell += l.plannedDeparture!.difference(l.plannedArrival);
+    final kept = <TripLeg>[];
+    var run = <TripLeg>[]; // dropped legs waiting for the next kept one
+    var shift = Duration.zero, runShift = Duration.zero;
+    for (var i = 0; i < rest.length; i++) {
+      final l = rest[i], dest = i == rest.length - 1;
+      if (run.isEmpty) runShift = shift;
+      if (!dest &&
+          l.actualArrival == null &&
+          (l.type == StopType.mosque || l.type == StopType.prayerStop)) {
+        run.add(l);
+        shift += l.plannedDeparture!.difference(l.plannedArrival);
+        continue;
+      }
+      final merged = [...run, l];
+      kept.add(
+        TripLeg(
+          name: l.name,
+          to: l.to,
+          type: l.type,
+          covers: dest ? const [] : l.covers,
+          coversUntil: dest ? const [] : l.coversUntil,
+          plannedStart: merged.first.plannedStart.subtract(runShift),
+          plannedArrival: l.plannedArrival.subtract(shift),
+          plannedDeparture: l.plannedDeparture?.subtract(shift),
+          windowEnd: dest ? null : l.windowEnd,
+          points: [
+            for (var k = 0; k < merged.length; k++)
+              ...merged[k].points.skip(k == 0 ? 0 : 1),
+          ],
+          distanceMeters: merged.fold(0, (a, x) => a + x.distanceMeters),
+          actualArrival: l.actualArrival,
+          actualDeparture: l.actualDeparture,
+        ),
+      );
+      run = [];
     }
-    trip.legs = [
-      ...trip.legs.sublist(0, trip.current),
-      TripLeg(
-        name: d.name,
-        to: d.to,
-        type: null,
-        covers: const [],
-        coversUntil: const [],
-        plannedStart: rest.first.plannedStart,
-        plannedArrival: d.plannedArrival.subtract(dwell),
-        plannedDeparture: null,
-        windowEnd: null,
-        points: [
-          for (var i = 0; i < rest.length; i++)
-            ...rest[i].points.skip(i == 0 ? 0 : 1),
-        ],
-        distanceMeters: rest.fold(0, (a, l) => a + l.distanceMeters),
-        actualArrival: d.actualArrival,
-      ),
-    ];
+    trip.legs = [...trip.legs.sublist(0, trip.current), ...kept];
     progress = null;
     _qualifying = null;
     return _commit();
