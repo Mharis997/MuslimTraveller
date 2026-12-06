@@ -64,8 +64,9 @@ class OverpassPlaceSearch implements PlaceSearch {
       valid: (b) => b is Map && b['elements'] is List && b['remark'] == null,
     );
     final fallback = query == 'mosque' ? 'Mosque' : 'Fuel station';
+    final elements = (body as Map)['elements'] as List;
     final out = <PlaceCandidate>[];
-    for (final e in (body as Map)['elements'] as List) {
+    for (final e in elements) {
       final c = e['center'] as Map? ?? e as Map;
       final lat = c['lat'], lon = c['lon'];
       if (lat is! num || lon is! num) continue;
@@ -76,6 +77,9 @@ class OverpassPlaceSearch implements PlaceSearch {
           location: LatLng(lat.toDouble(), lon.toDouble()),
         ),
       );
+    }
+    if (elements.isNotEmpty && out.isEmpty) {
+      throw const MapServiceException('Overpass unavailable: bad response');
     }
     return out;
   }

@@ -161,4 +161,31 @@ void main() {
     await s.near('mosque', const LatLng(24.8601, 67.0099), 500);
     expect(calls, 1);
   });
+
+  test('overpass_unparseable_elements_throw', () async {
+    final s = _search(
+      (_) async => _ok({
+        'elements': [
+          {'x': 1},
+        ],
+      }),
+    );
+    await expectLater(
+      s.near('mosque', _at, 500),
+      throwsA(isA<MapServiceException>()),
+    );
+  });
+
+  test('along_route_failure_does_not_widen', () async {
+    var calls = 0;
+    final s = _search((_) async {
+      calls++;
+      return http.Response('', 503);
+    });
+    await expectLater(
+      s.alongRoute('mosque', [_at], _at),
+      throwsA(isA<MapServiceException>()),
+    );
+    expect(calls, 2);
+  });
 }
