@@ -12,6 +12,8 @@ class TripStore {
 
   TripStore._(this._prefs, this._trips, this._activeId);
 
+  static const keep = 20;
+
   static Future<TripStore> load() async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString('trips');
@@ -40,7 +42,8 @@ class TripStore {
     return null;
   }
 
-  /// Upserts by id; the trip is active until it has ended.
+  /// Upserts by id; the trip is active until it has ended. Only the newest
+  /// [keep] ended trips are kept.
   Future<void> save(TripRecord t) async {
     final i = _trips.indexWhere((x) => x.id == t.id);
     if (i < 0) {
@@ -48,6 +51,8 @@ class TripStore {
     } else {
       _trips[i] = t;
     }
+    final old = history.where((x) => x.endedAt != null).skip(keep).toSet();
+    _trips.removeWhere(old.contains);
     _activeId = t.endedAt == null
         ? t.id
         : (_activeId == t.id ? null : _activeId);

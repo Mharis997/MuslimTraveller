@@ -171,6 +171,21 @@ void main() {
     expect(find.text('tea'), findsOneWidget);
   });
 
+  testWidgets('arrived_screen_pops_when_save_fails', (t) async {
+    s = TripSession(trip, _FailingStore(), now: () => clock);
+    await show(t);
+    await t.tap(find.text(S.arrived));
+    await t.pumpAndSettle();
+    expect(find.byType(ArrivedScreen), findsOneWidget);
+    expect(t.takeException(), isNull);
+    expect(find.text(S.startFailed), findsOneWidget);
+    await t.tap(find.text(S.startJourney));
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+    expect(find.byType(ArrivedScreen), findsNothing);
+    expect(trip.current, 1);
+  });
+
   testWidgets('auto_arrival_opens_arrived_screen', (t) async {
     await show(t);
     final near = trip.legs[0].to;
@@ -425,4 +440,13 @@ void main() {
     expect(speedOf(at(0.0001, 10, 0), at(0, 0, 0)), closeTo(1.1, 0.05));
     expect(speedOf(at(0, 0, double.nan), at(0, 0, 0)), double.infinity);
   });
+}
+
+/// A store that cannot save (storage full or blocked).
+class _FailingStore implements TripStore {
+  @override
+  Future<void> save(TripRecord t) async => throw Exception('quota');
+
+  @override
+  dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
 }

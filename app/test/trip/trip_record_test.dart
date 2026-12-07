@@ -124,6 +124,30 @@ void main() {
     expect(t.legs.last.type, isNull);
   });
 
+  test('store_keeps_newest_20_ended_trips', () async {
+    final store = await TripStore.load();
+    TripRecord at(int i) => TripRecord.fromPlan(
+      fixturePlan(),
+      home,
+      away,
+      fixtureSettings,
+      id: 'e$i',
+      startedAt: t0.add(Duration(hours: i)),
+    );
+    // The active trip is the oldest: it must survive pruning.
+    await store.save(at(-1));
+    for (var i = 0; i < 22; i++) {
+      await store.save(at(i)..endedAt = t0.add(Duration(hours: i + 1)));
+    }
+    for (final s in [store, await TripStore.load()]) {
+      expect(s.active!.id, 'e-1');
+      expect(s.history.length, 21);
+      expect(s.history.map((t) => t.id), isNot(contains('e0')));
+      expect(s.history.map((t) => t.id), isNot(contains('e1')));
+      expect(s.history.first.id, 'e21');
+    }
+  });
+
   test('store_tolerates_corrupt_json', () async {
     SharedPreferences.setMockInitialValues({
       'trips': 'not json',

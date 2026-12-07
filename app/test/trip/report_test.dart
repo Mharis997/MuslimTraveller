@@ -104,7 +104,6 @@ void main() {
       startedAt: DateTime.utc(2026, 6, 1, 21, 30),
       endedAt: DateTime.utc(2026, 6, 2, 0, 10),
       legs: t.legs,
-      route: const [],
     );
     final text = TripReport(late).asText(offset: off);
     expect(text, contains('22:30'));

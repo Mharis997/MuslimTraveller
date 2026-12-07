@@ -20,6 +20,10 @@ class TripSession extends ChangeNotifier {
   LegProgress? progress;
   DateTime? _qualifying;
 
+  /// Set when saving to storage failed; the trip goes on in memory. The
+  /// screen shows it once and clears it.
+  bool saveFailed = false;
+
   TripSession(this.trip, this.store, {DateTime Function()? now})
     : now = now ?? DateTime.now;
 
@@ -98,9 +102,15 @@ class TripSession extends ChangeNotifier {
     return LegProgress(done, remaining, eta);
   }
 
-  Future<void> _commit() {
+  /// Never throws: a failed save must not stop the trip or crash a button.
+  Future<void> _commit() async {
     notifyListeners();
-    return store.save(trip);
+    try {
+      await store.save(trip);
+    } catch (_) {
+      saveFailed = true;
+      notifyListeners();
+    }
   }
 
   Future<void> arrived() {
@@ -113,7 +123,9 @@ class TripSession extends ChangeNotifier {
   }
 
   Future<void> startJourney() {
-    if (trip.current >= trip.legs.length - 1) return Future.value();
+    if (trip.current >= trip.legs.length - 1 || leg.actualArrival == null) {
+      return Future.value();
+    }
     leg.actualDeparture = now();
     trip.current++;
     progress = null;

@@ -127,7 +127,6 @@ class TripRecord {
   bool completed;
   List<TripLeg> legs;
   int current;
-  final List<LatLng> route;
 
   /// Windows ticked as already prayed when the trip was planned.
   final List<PrayedWindow> prayed;
@@ -138,7 +137,6 @@ class TripRecord {
     required this.destination,
     required this.startedAt,
     required this.legs,
-    required this.route,
     this.endedAt,
     this.completed = false,
     this.current = 0,
@@ -158,7 +156,6 @@ class TripRecord {
     destination: destination,
     startedAt: startedAt,
     legs: legsFromPlan(p, destination, settings),
-    route: p.timeline.polyline,
     prayed: [
       for (final c in p.coverage)
         if (c.kind == CoverageKind.alreadyPrayed)
@@ -226,7 +223,6 @@ class TripRecord {
     'completed': completed,
     'legs': [for (final l in legs) l.toJson()],
     'current': current,
-    'route': [for (final p in route) _ll(p)],
     'prayed': [
       for (final w in prayed) {'prayer': w.prayer.name, 'end': _t(w.end)},
     ],
@@ -244,7 +240,6 @@ class TripRecord {
         TripLeg.fromJson(Map<String, dynamic>.from(l as Map)),
     ],
     current: j['current'] as int,
-    route: [for (final p in j['route'] as List) _unll(p)],
     prayed: [
       for (final w in j['prayed'] as List)
         PrayedWindow(Prayer.values.byName(w['prayer']), _d(w['end'])!),

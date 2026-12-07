@@ -129,6 +129,11 @@ class _TripScreenState extends State<TripScreen> {
         _note = null;
       }
     });
+    if (s.saveFailed) {
+      s.saveFailed = false;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text(S.startFailed)));
+    }
     final nav = Navigator.of(context);
     if (s.trip.completed) {
       if (_reported) return;

@@ -295,6 +295,23 @@ void main() {
     );
   });
 
+  test('start_journey_needs_arrival', () async {
+    await s.startJourney();
+    expect(trip.current, 0);
+    expect(trip.legs[0].actualDeparture, isNull);
+  });
+
+  test('auto_arrival_save_failure_is_reported_not_thrown', () async {
+    final f = TripSession(trip, _FailingStore(), now: () => clock);
+    final near = LatLng(0, trip.legs[0].to.lng - lng(100));
+    f.onPosition(near, 1.0);
+    clock = t0.add(const Duration(seconds: 61));
+    f.onPosition(near, 1.0);
+    await Future<void>.delayed(Duration.zero);
+    expect(trip.legs[0].actualArrival, clock);
+    expect(f.saveFailed, isTrue);
+  });
+
   test('start_journey_on_destination_is_noop', () async {
     trip.current = 3;
     await s.startJourney();
@@ -319,4 +336,13 @@ void main() {
     s.onPosition(near, 1.0);
     expect(trip.legs[0].actualArrival, clock);
   });
+}
+
+/// A store that cannot save (storage full or blocked).
+class _FailingStore implements TripStore {
+  @override
+  Future<void> save(TripRecord t) async => throw Exception('quota');
+
+  @override
+  dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
 }
