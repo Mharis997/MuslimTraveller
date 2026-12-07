@@ -114,6 +114,12 @@ class _OverviewScreenState extends State<OverviewScreen> {
   }
 
   Future<void> _accept() async {
+    // A plan left open a while starts in the past: plan again from now.
+    if (c.now().difference(_plan.timeline.departure) >
+        const Duration(minutes: 10)) {
+      await c.plan();
+      return;
+    }
     final at = _plan.stops.isEmpty
         ? _plan.route.legs.last.points.last
         : _plan.stops.first.location;

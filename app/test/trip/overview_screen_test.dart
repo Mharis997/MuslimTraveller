@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:muslim_traveller/osm/osm_http.dart';
@@ -11,6 +12,7 @@ import 'package:muslim_traveller/trip/overview_screen.dart';
 import 'package:muslim_traveller/trip/route_map.dart';
 import 'package:muslim_traveller/trip/trip_controller.dart';
 import 'package:muslim_traveller/trip/trip_record.dart';
+import 'package:muslim_traveller/trip/trip_screen.dart';
 import 'package:muslim_traveller/trip/trip_store.dart';
 import 'package:planner/planner.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -33,7 +35,15 @@ PlaceCandidate mosque(String id, double f) =>
 
 Widget stubMap(Planned _) => const SizedBox(height: 100);
 
+// The clock, reset to t0 by trip().
+var clock = t0;
+
+/// Where the device is; reset to the trip's start by trip().
+var here = along(0);
+
 (TripController, FakeRoutes) trip() {
+  clock = t0;
+  here = along(0);
   final r = FakeRoutes(), p = FakePlaces();
   p.along['mosque'] = [mosque('M1', 0.28), mosque('M2', 0.30)];
   // Asr needs a stop (M1, alternative M2); Maghrib is met at the destination.
@@ -46,13 +56,14 @@ Widget stubMap(Planned _) => const SizedBox(height: 100);
             p,
             FixedWindowSource(List.of(windows)),
             hanafi,
-            now: () => t0,
+            now: () => clock,
           ),
           routes: r,
           places: p,
           searchText: p.search,
           settings: () => hanafi,
-          now: () => t0,
+          now: () => clock,
+          locate: () async => here,
         )
         ..origin = NamedPlace('A', along(0))
         ..destination = NamedPlace('B', along(1));
@@ -198,6 +209,80 @@ void main() {
     expect(find.byType(OverviewScreen), findsNothing);
     expect(got.single, mapsLink(d.plan.stops.single.location));
     expect((await TripStore.load()).active!.id, r.id);
+  });
+
+  testWidgets('accept_replans_a_stale_plan', (t) async {
+    final (c, r, d) = await planned();
+    SharedPreferences.setMockInitialValues({});
+    final trips = await TripStore.load();
+    final got = <Uri>[];
+    await show(
+      t,
+      overview(
+        c,
+        d.plan,
+        trips: trips,
+        launch: (u) async {
+          got.add(u);
+          return true;
+        },
+      ),
+    );
+    clock = t0.add(const Duration(minutes: 11)); // the plan sat too long
+    final calls = r.calls;
+    await t.tap(find.text(S.accept));
+    await t.pumpAndSettle();
+    expect(trips.active, isNull);
+    expect(got, isEmpty);
+    expect(r.calls, greaterThan(calls));
+    expect(find.byType(OverviewScreen), findsOneWidget);
+    final fresh = (c.state as Done).plan;
+    expect(fresh.timeline.departure, clock);
+    // The fresh plan starts the trip.
+    await t.tap(find.text(S.accept));
+    await t.pumpAndSettle();
+    expect(trips.active!.legs.first.plannedStart, clock);
+    expect(got, hasLength(1));
+  });
+
+  testWidgets('trip_end_relocates_origin', (t) async {
+    // No GPS plugin in tests: the trip's position stream never emits.
+    t.binding.defaultBinaryMessenger.setMockStreamHandler(
+      const EventChannel('flutter.baseflow.com/geolocator_updates'),
+      MockStreamHandler.inline(onListen: (_, _) {}),
+    );
+    final (base, _) = trip();
+    SharedPreferences.setMockInitialValues({'onboarded': true});
+    final store = await SettingsStore.load(), trips = await TripStore.load();
+    final c = TripController(
+      planner: base.planner,
+      routes: base.routes,
+      places: base.places,
+      searchText: base.searchText,
+      settings: base.settings,
+      now: base.now,
+      locate: () async => here,
+    )..destination = NamedPlace('B', along(1));
+    await show(t, EditScreen(store: store, controller: c, trips: trips));
+    await t.pumpAndSettle();
+    expect(c.origin!.location.lat, along(0).lat);
+    await t.tap(find.text(S.planTrip));
+    await t.pumpAndSettle();
+    await t.tap(find.text(S.accept));
+    await t.pumpAndSettle();
+    expect(find.byType(TripScreen), findsOneWidget);
+    here = along(1); // driven to B
+    await t.tap(find.text(S.endTrip));
+    await t.pumpAndSettle();
+    await t.tap(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text(S.endTrip),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(find.byType(EditScreen), findsOneWidget);
+    expect(c.origin!.location.lat, along(1).lat);
   });
 
   testWidgets('accept_save_failure_shows_message', (t) async {

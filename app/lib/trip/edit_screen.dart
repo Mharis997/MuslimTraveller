@@ -86,6 +86,11 @@ class _EditScreenState extends State<EditScreen> {
           session: TripSession(r, widget.trips!, now: c.now),
           planner: c.planner,
           keepScreenOn: widget.store.value.keepScreenOn,
+          // The next trip starts from wherever the device is then.
+          onExit: () {
+            c.origin = null;
+            c.locateOrigin();
+          },
         ),
       ),
     ),

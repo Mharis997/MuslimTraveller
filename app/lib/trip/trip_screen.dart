@@ -53,6 +53,7 @@ class TripScreen extends StatefulWidget {
     this.keepScreenOn = false,
     this.tileUrl = osmTileUrl,
     this.exitTo,
+    this.onExit,
   }) : launch = launch ?? launchExternal;
   final TripSession session;
 
@@ -67,6 +68,9 @@ class TripScreen extends StatefulWidget {
 
   /// Where the trip's end leads; null pops back to the first route (Edit).
   final WidgetBuilder? exitTo;
+
+  /// Called as the trip's end leads away from this screen.
+  final VoidCallback? onExit;
 
   @override
   State<TripScreen> createState() => _TripScreenState();
@@ -153,6 +157,7 @@ class _TripScreenState extends State<TripScreen> {
   }
 
   void _exit(NavigatorState nav) {
+    widget.onExit?.call();
     final to = widget.exitTo;
     if (to == null) {
       nav.popUntil((r) => r.isFirst);
