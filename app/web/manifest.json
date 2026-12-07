@@ -3,9 +3,9 @@
     "short_name": "Muslim Traveller",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "Muslim Traveller",
+    "background_color": "#1B5E20",
+    "theme_color": "#1B5E20",
+    "description": "Plan mosque stops on a road trip so prayers are not missed.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
