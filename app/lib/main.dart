@@ -91,6 +91,7 @@ class MuslimTravellerApp extends StatelessWidget {
               planner: trip.planner,
               keepScreenOn: store.value.keepScreenOn,
               exitTo: _edit,
+              prayerDwell: trip.settings().prayerDwell,
             )
           : store.value.onboarded
           ? _edit(context)

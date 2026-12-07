@@ -9,6 +9,7 @@ import 'package:muslim_traveller/main.dart';
 import 'package:muslim_traveller/osm/osm_http.dart';
 import 'package:muslim_traveller/settings/settings_store.dart';
 import 'package:muslim_traveller/strings.dart';
+import 'package:muslim_traveller/trip/report_screen.dart';
 import 'package:muslim_traveller/trip/arrived_screen.dart';
 import 'package:muslim_traveller/trip/format.dart';
 import 'package:muslim_traveller/trip/route_map.dart';
@@ -193,7 +194,7 @@ void main() {
     await t.pumpAndSettle();
     expect(trip.completed, isTrue);
     expect(store.active, isNull);
-    expect(find.byType(TripReportScreen), findsOneWidget);
+    expect(find.byType(ReportScreen), findsOneWidget);
     expect(find.text(S.tripCompleted), findsWidgets);
     await t.tap(find.text(S.edit));
     await t.pumpAndSettle();

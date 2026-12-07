@@ -4,6 +4,7 @@ import 'package:planner/planner.dart';
 import '../settings/settings_screen.dart';
 import '../settings/settings_store.dart';
 import '../strings.dart';
+import 'history_screen.dart';
 import 'overview_screen.dart';
 import 'place_search_sheet.dart';
 import 'trip_controller.dart';
@@ -90,6 +91,7 @@ class _EditScreenState extends State<EditScreen> {
           ),
           planner: c.planner,
           keepScreenOn: widget.store.value.keepScreenOn,
+          prayerDwell: c.settings().prayerDwell,
         ),
       ),
     ),
@@ -115,6 +117,19 @@ class _EditScreenState extends State<EditScreen> {
     appBar: AppBar(
       title: const Text(S.appName),
       actions: [
+        if (widget.trips != null)
+          IconButton(
+            icon: const Icon(Icons.history),
+            tooltip: S.historyTitle,
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => HistoryScreen(
+                  store: widget.trips!,
+                  prayerDwell: c.settings().prayerDwell,
+                ),
+              ),
+            ),
+          ),
         IconButton(
           icon: const Icon(Icons.settings),
           tooltip: S.settingsTitle,

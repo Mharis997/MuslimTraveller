@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../strings.dart';
 import 'format.dart';
-import 'trip_record.dart';
 import 'trip_session.dart';
 
 /// At a stop: its name, when the user got there, the prayers due, and
@@ -41,29 +40,4 @@ class ArrivedScreen extends StatelessWidget {
       ],
     );
   }
-}
-
-// shortcut: placeholder until the Task 7 report replaces it.
-class TripReportScreen extends StatelessWidget {
-  const TripReportScreen({super.key, required this.trip, required this.onDone});
-  final TripRecord trip;
-  final VoidCallback onDone;
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text(S.tripCompleted),
-      automaticallyImplyLeading: false,
-    ),
-    body: Padding(
-      padding: const EdgeInsets.all(24),
-      child: Text(
-        S.tripCompleted,
-        style: Theme.of(context).textTheme.headlineMedium,
-      ),
-    ),
-    persistentFooterButtons: [
-      FilledButton(onPressed: onDone, child: const Text(S.edit)),
-    ],
-  );
 }

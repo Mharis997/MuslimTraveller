@@ -29,7 +29,9 @@ class TripStore {
     }
   }
 
-  List<TripRecord> get history => List.unmodifiable(_trips);
+  /// Every trip, newest start first.
+  List<TripRecord> get history =>
+      List.of(_trips)..sort((a, b) => b.startedAt.compareTo(a.startedAt));
 
   TripRecord? get active {
     for (final t in _trips) {

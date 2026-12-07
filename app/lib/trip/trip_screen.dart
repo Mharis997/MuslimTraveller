@@ -9,6 +9,7 @@ import '../osm/endpoints.dart';
 import '../strings.dart';
 import 'arrived_screen.dart';
 import 'format.dart';
+import 'report_screen.dart';
 import 'route_map.dart';
 import 'trip_controller.dart' show errorText;
 import 'trip_session.dart';
@@ -52,6 +53,7 @@ class TripScreen extends StatefulWidget {
     this.keepScreenOn = false,
     this.tileUrl = osmTileUrl,
     this.exitTo,
+    this.prayerDwell = const Duration(minutes: 20),
   }) : launch = launch ?? launchExternal;
   final TripSession session;
 
@@ -66,6 +68,9 @@ class TripScreen extends StatefulWidget {
 
   /// Where the trip's end leads; null pops back to the first route (Edit).
   final WidgetBuilder? exitTo;
+
+  /// The planner's prayer dwell, for the end-of-trip report.
+  final Duration prayerDwell;
 
   @override
   State<TripScreen> createState() => _TripScreenState();
@@ -130,8 +135,12 @@ class _TripScreenState extends State<TripScreen> {
       _reported = true;
       nav.push(
         MaterialPageRoute<void>(
-          builder: (_) =>
-              TripReportScreen(trip: s.trip, onDone: () => _exit(nav)),
+          builder: (_) => ReportScreen(
+            trip: s.trip,
+            prayerDwell: widget.prayerDwell,
+            tileUrl: widget.tileUrl,
+            onDone: () => _exit(nav),
+          ),
         ),
       );
     } else if (!s.finished &&

@@ -93,4 +93,31 @@ abstract final class S {
   static String elapsed(String d) => 'Elapsed $d';
   static String arrivedAt(String t) => 'Arrived at $t';
   static String prayersDue(String names) => 'Prayers due: $names';
+
+  static const reachedInTime = 'Reached in time';
+  static const late = 'Late';
+  static const notReached = 'Not reached';
+  static const print = 'Print';
+  static const share = 'Share';
+  static const copied = 'Copied';
+  static const historyTitle = 'History';
+  static const noTrips = 'No trips yet';
+  static const tripReport = 'Trip report';
+  static const tripEnded = 'Trip ended early';
+  static const origin = 'From';
+  static const destination = 'To';
+  static String planned(String t) => 'planned $t';
+  static String startEnd(String a, String b) => 'Start $a · End $b';
+  static String totalLine(String t) => 'Total $t';
+  static String drivingStopped(String d, String s) => 'Driving $d · Stopped $s';
+  static String distanceLine(String k) => 'Distance $k km';
+  static String arrivalLine(String actual, String plan) =>
+      'Arrival $actual ($plan)';
+  static String departureLine(String actual, String plan) =>
+      'Departure $actual ($plan)';
+  static String dwellLine(String d) => 'Dwell $d min';
+  static String coversLine(String names) => 'Covers $names';
+  static String prayerResult(String prayer, String stop, String result) =>
+      '$prayer at $stop: $result';
+  static const notRecorded = '--:--';
 }
