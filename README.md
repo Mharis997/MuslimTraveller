@@ -2,7 +2,7 @@
 
 Plans mosque stops on a road trip so prayers aren't missed. Free, no account.
 
-Live: https://mharis997.github.io/muslimtraveller/
+Live: https://mharis997.github.io/MuslimTraveller/
 
 ## Run locally
 

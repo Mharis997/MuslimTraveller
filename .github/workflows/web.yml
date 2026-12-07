@@ -9,15 +9,11 @@ permissions:
   pages: write
   id-token: write
 
-concurrency:
-  group: pages
-  cancel-in-progress: false
-
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: 3.50.1
@@ -29,11 +25,11 @@ jobs:
         run: flutter pub get && flutter analyze && flutter test
       - name: Build web
         working-directory: app
-        run: flutter build web --release --base-href /muslimtraveller/
+        run: flutter build web --release --base-href /MuslimTraveller/
       - name: Check base href
         working-directory: app
-        run: grep -q '<base href="/muslimtraveller/">' build/web/index.html
-      - uses: actions/upload-pages-artifact@v3
+        run: grep -q '<base href="/MuslimTraveller/">' build/web/index.html
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: app/build/web
 
@@ -41,9 +37,13 @@ jobs:
     if: github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
+    # One deploy at a time; builds on other branches never wait for it.
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

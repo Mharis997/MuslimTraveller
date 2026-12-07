@@ -159,7 +159,7 @@ The page is installable as a home-screen web app (manifest and icons). There is 
   - `google_maps_flutter`;
   - the Android key placeholder.
 - **Kept:** the `android/` folder stays in the tree but is not built, so Android work can resume later.
-- **CI:** on every push, run the planner and app tests and `flutter build web`. On `main`, deploy to GitHub Pages at `https://mharis997.github.io/muslimtraveller/`.
+- **CI:** on every push, run the planner and app tests and `flutter build web`. On `main`, deploy to GitHub Pages at `https://mharis997.github.io/MuslimTraveller/`.
 
 ## 10. Testing
 
