@@ -11,7 +11,6 @@ import 'arrived_screen.dart';
 import 'format.dart';
 import 'route_map.dart';
 import 'trip_controller.dart' show errorText;
-import 'trip_record.dart';
 import 'trip_session.dart';
 
 /// Speed in m/s for [p]. Browsers report an unknown speed as 0, so a
@@ -248,13 +247,7 @@ class _TripScreenState extends State<TripScreen> {
         .take(t.current)
         .fold<int>(0, (a, x) => a + x.distanceMeters);
     final isLast = t.current == t.legs.length - 1;
-    TripLeg? deadline;
-    for (final x in t.legs.skip(t.current)) {
-      if (x.actualArrival == null && x.windowEnd != null) {
-        deadline = x;
-        break;
-      }
-    }
+    final deadline = s.nextPrayerLeg;
     final legStart = t.current == 0
         ? t.startedAt
         : (t.legs[t.current - 1].actualDeparture ?? l.plannedStart);
@@ -344,9 +337,7 @@ class _TripScreenState extends State<TripScreen> {
                   if (deadline != null)
                     Text(
                       S.prayBy(
-                        deadline.covers[deadline.coversUntil.indexOf(
-                          deadline.windowEnd!,
-                        )],
+                        deadline.deadlinePrayer!,
                         hhmm(deadline.windowEnd!.subtract(s.margin)),
                       ),
                       style: big,

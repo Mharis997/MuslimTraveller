@@ -28,9 +28,13 @@ class FakePlanner implements TripPlanner {
   PlanResult Function() answer;
   final requests = <TripRequest>[];
 
+  /// When set, plan() waits for it.
+  Completer<void>? gate;
+
   @override
   Future<PlanResult> plan(TripRequest req) async {
     requests.add(req);
+    await gate?.future;
     return answer();
   }
 
@@ -278,6 +282,64 @@ void main() {
     expect([for (final l in trip.legs) l.toJson()], before);
   });
 
+  testWidgets('risk_banner_for_next_prayer_stop', (t) async {
+    // On the tea leg, far too late for m2's Asr on the leg after.
+    trip.legs[0]
+      ..actualArrival = t0
+      ..actualDeparture = t0;
+    trip.current = 1;
+    clock = DateTime.utc(2026, 6, 1, 17, 30);
+    await show(t);
+    await fix(t, const LatLng(0, 0.1));
+    expect(find.text('tea'), findsOneWidget);
+    expect(find.text('Asr at risk'), findsOneWidget);
+    expect(find.text(S.replan), findsOneWidget);
+  });
+
+  testWidgets('stale_replan_result_is_discarded', (t) async {
+    await atRisk(t);
+    final stop = Stop(
+      id: 'n',
+      type: StopType.mosque,
+      name: 'New mosque',
+      location: const LatLng(0, 0.35),
+      dwell: const Duration(minutes: 15),
+      covers: const [Prayer.asr],
+    );
+    final route = RouteResult([
+      Leg(
+        const [LatLng(0, 0.3), LatLng(0, 0.35)],
+        const Duration(minutes: 6),
+        5560,
+      ),
+      Leg(
+        const [LatLng(0, 0.35), LatLng(0, 0.9)],
+        const Duration(minutes: 61),
+        61150,
+      ),
+    ]);
+    planner.answer = () => Planned(
+      stops: [stop],
+      route: route,
+      timeline: Timeline(route, [stop], clock),
+      coverage: const [],
+      notices: const [],
+    );
+    planner.gate = Completer<void>();
+    await t.tap(find.text(S.replan));
+    await t.pump();
+    // The trip moves on while the planner runs.
+    await s.arrived();
+    await s.startJourney();
+    await t.pumpAndSettle();
+    final before = [for (final l in trip.legs) l.toJson()];
+    planner.gate!.complete();
+    await t.pumpAndSettle();
+    expect(find.byType(ReplanSheet), findsNothing);
+    expect([for (final l in trip.legs) l.toJson()], before);
+    expect(trip.current, 3);
+  });
+
   testWidgets('trip_without_location_still_works', (t) async {
     await show(t);
     gps.addError(Exception('denied'));
@@ -327,12 +389,18 @@ void main() {
       'trips': jsonEncode([trip.toJson()]),
       'activeTrip': 'a',
     });
+    final trips = await TripStore.load();
     await t.pumpWidget(
       MuslimTravellerApp(
         store: await SettingsStore.load(),
-        trips: await TripStore.load(),
+        trips: trips,
         trip: fakeController(),
         detectCountry: () async => 'PK',
+        active: TripSession(
+          trips.active!,
+          trips,
+          margin: const Duration(minutes: 15),
+        ),
       ),
     );
     await t.pump();

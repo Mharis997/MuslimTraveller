@@ -35,7 +35,9 @@ class SettingsScreen extends StatelessWidget {
             ),
             ListTile(
               title: const Text(S.methodLabel),
-              trailing: DropdownButton<String>(
+              // Below the title: long method names overflow a phone's width.
+              subtitle: DropdownButton<String>(
+                isExpanded: true,
                 value: method.name,
                 onChanged: (v) => store.save(s.copyWith(methodOverride: v)),
                 items: [

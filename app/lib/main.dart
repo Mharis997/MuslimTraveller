@@ -41,12 +41,21 @@ Future<void> main() async {
     locate: currentPosition,
   );
   store.addListener(trip.settingsChanged);
+  final open = trips.active;
   runApp(
     MuslimTravellerApp(
       store: store,
       trips: trips,
       trip: trip,
       detectCountry: () => detectCountryFromGps(photon),
+      active: open == null
+          ? null
+          : TripSession(
+              open,
+              trips,
+              margin: store.value.toPlanner().margin,
+              now: trip.now,
+            ),
     ),
   );
 }
@@ -58,28 +67,27 @@ class MuslimTravellerApp extends StatelessWidget {
     required this.trips,
     required this.trip,
     required this.detectCountry,
+    this.active,
   });
   final SettingsStore store;
   final TripStore trips;
   final TripController trip;
   final Future<String> Function() detectCountry;
 
+  /// The trip still in progress when the app opened, if any.
+  final TripSession? active;
+
   Widget _edit(BuildContext _) =>
       EditScreen(store: store, controller: trip, trips: trips);
 
   @override
   Widget build(BuildContext context) {
-    final active = store.value.onboarded ? trips.active : null;
+    final open = store.value.onboarded ? active : null;
     return MaterialApp(
       title: S.appName,
-      home: active != null
+      home: open != null
           ? TripScreen(
-              session: TripSession(
-                active,
-                trips,
-                margin: store.value.toPlanner().margin,
-                now: trip.now,
-              ),
+              session: open,
               planner: trip.planner,
               keepScreenOn: store.value.keepScreenOn,
               exitTo: _edit,

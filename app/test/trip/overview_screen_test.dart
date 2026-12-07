@@ -10,6 +10,7 @@ import 'package:muslim_traveller/trip/format.dart';
 import 'package:muslim_traveller/trip/overview_screen.dart';
 import 'package:muslim_traveller/trip/route_map.dart';
 import 'package:muslim_traveller/trip/trip_controller.dart';
+import 'package:muslim_traveller/trip/trip_record.dart';
 import 'package:muslim_traveller/trip/trip_store.dart';
 import 'package:planner/planner.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -199,6 +200,35 @@ void main() {
     expect((await TripStore.load()).active!.id, r.id);
   });
 
+  testWidgets('accept_save_failure_shows_message', (t) async {
+    final (c, _, d) = await planned();
+    final got = <Uri>[];
+    await show(
+      t,
+      overview(
+        c,
+        d.plan,
+        trips: _FailingStore(),
+        launch: (u) async {
+          got.add(u);
+          return false;
+        },
+      ),
+    );
+    await t.tap(find.text(S.accept));
+    await t.pump();
+    expect(t.takeException(), isNull);
+    expect(find.text(S.startFailed), findsOneWidget);
+    expect(find.byType(OverviewScreen), findsOneWidget);
+    expect(got, hasLength(1));
+    // The maps failure is queued behind it.
+    t
+        .state<ScaffoldMessengerState>(find.byType(ScaffoldMessenger))
+        .hideCurrentSnackBar();
+    await t.pumpAndSettle();
+    expect(find.text(S.mapsFailed), findsOneWidget);
+  });
+
   testWidgets('accept_failure_shows_snackbar', (t) async {
     final (c, _, d) = await planned();
     await show(t, overview(c, d.plan, launch: (_) async => false));
@@ -320,4 +350,13 @@ void main() {
     expect(find.byType(OverviewScreen), findsNothing);
     expect(find.text(S.planTrip), findsOneWidget);
   });
+}
+
+/// A store that cannot save (storage full or blocked).
+class _FailingStore implements TripStore {
+  @override
+  Future<void> save(TripRecord t) async => throw Exception('quota');
+
+  @override
+  dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
 }

@@ -51,6 +51,10 @@ class TripLeg {
   final int distanceMeters;
   DateTime? actualArrival, actualDeparture;
 
+  /// The prayer whose window ends at [windowEnd].
+  Prayer? get deadlinePrayer =>
+      windowEnd == null ? null : covers[coversUntil.indexOf(windowEnd!)];
+
   TripLeg({
     required this.name,
     required this.to,

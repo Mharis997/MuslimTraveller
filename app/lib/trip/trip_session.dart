@@ -31,10 +31,23 @@ class TripSession extends ChangeNotifier {
   TripLeg get leg => trip.legs[trip.current];
   bool get finished => trip.endedAt != null;
 
+  /// The next stop with a prayer deadline: the first unreached leg with a
+  /// window.
+  TripLeg? get nextPrayerLeg {
+    for (final l in trip.legs.skip(trip.current)) {
+      if (l.actualArrival == null && l.windowEnd != null) return l;
+    }
+    return null;
+  }
+
+  /// The prayer whose stop the projected arrival misses (its window minus
+  /// the margin). Later legs keep their planned spacing after the current
+  /// ETA. Never while parked at a reached stop.
   Prayer? get atRisk {
-    final p = progress, end = leg.windowEnd;
-    if (p == null || end == null || leg.covers.isEmpty) return null;
-    return p.eta.isAfter(end.subtract(margin)) ? leg.covers.first : null;
+    final p = progress, d = nextPrayerLeg;
+    if (p == null || d == null || leg.actualArrival != null) return null;
+    final eta = p.eta.add(d.plannedArrival.difference(leg.plannedArrival));
+    return eta.isAfter(d.windowEnd!.subtract(margin)) ? d.deadlinePrayer : null;
   }
 
   void onPosition(LatLng p, double speedMps) {
@@ -43,7 +56,8 @@ class TripSession extends ChangeNotifier {
     progress = _progress(l, p);
     if (l.actualArrival == null &&
         distanceMeters(p, l.to) <= 150 &&
-        speedMps < 2) {
+        speedMps < 5 / 3.6) {
+      // slower than 5 km/h
       final t = now();
       _qualifying ??= t;
       if (t.difference(_qualifying!) >= const Duration(seconds: 60)) {

@@ -137,12 +137,18 @@ class _OverviewScreenState extends State<OverviewScreen> {
         startedAt: now,
       );
       final nav = Navigator.of(context), self = ModalRoute.of(context);
-      await trips.save(r);
-      // Edit stays underneath, for when the trip ends.
-      nav.pushAndRemoveUntil(
-        MaterialPageRoute<void>(builder: (_) => screen(r)),
-        (route) => route.isFirst && route != self,
-      );
+      try {
+        await trips.save(r);
+        // Edit stays underneath, for when the trip ends.
+        nav.pushAndRemoveUntil(
+          MaterialPageRoute<void>(builder: (_) => screen(r)),
+          (route) => route.isFirst && route != self,
+        );
+      } catch (_) {
+        // Storage full or blocked: stay here so Accept can be tried again.
+        _starting = false;
+        messenger.showSnackBar(const SnackBar(content: Text(S.startFailed)));
+      }
     }
     var ok = false;
     try {

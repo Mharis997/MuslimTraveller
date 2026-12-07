@@ -67,6 +67,7 @@ abstract final class S {
   static const edit = 'Edit';
   static const accept = 'Accept';
   static const mapsFailed = 'Couldn\'t open Google Maps';
+  static const startFailed = 'Couldn\'t save the trip in this browser';
   static String atStop(String name) => 'At $name';
   static const atDestination = 'At destination';
   static const prayedBefore = 'Already prayed';

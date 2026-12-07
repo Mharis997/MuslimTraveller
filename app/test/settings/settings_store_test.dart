@@ -84,12 +84,13 @@ void main() {
 
   testWidgets('keep_screen_on_switch', (t) async {
     final store = await SettingsStore.load();
-    // The method dropdown needs a wide screen (pre-existing layout).
-    t.view.physicalSize = const Size(4800, 6000);
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(360, 800); // a phone
     addTearDown(t.view.reset);
     await t.pumpWidget(MaterialApp(home: SettingsScreen(store: store)));
     await t.tap(find.text('Keep screen on'));
     await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
     expect(store.value.keepScreenOn, isTrue);
     expect((await SettingsStore.load()).value.keepScreenOn, isTrue);
   });

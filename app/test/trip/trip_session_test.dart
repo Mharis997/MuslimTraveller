@@ -71,6 +71,43 @@ void main() {
     expect((await TripStore.load()).active!.legs[0].actualArrival, clock);
   });
 
+  test('auto_arrival_needs_below_5_kmh', () {
+    final near = LatLng(0, trip.legs[0].to.lng - lng(100));
+    s.onPosition(near, 1.5); // 5.4 km/h
+    clock = t0.add(const Duration(seconds: 61));
+    s.onPosition(near, 1.5);
+    expect(trip.legs[0].actualArrival, isNull);
+    s.onPosition(near, 1.3); // 4.7 km/h: the 60 s start now
+    clock = t0.add(const Duration(seconds: 122));
+    s.onPosition(near, 1.3);
+    expect(trip.legs[0].actualArrival, clock);
+  });
+
+  test('at_risk_looks_at_next_prayer_stop', () async {
+    // Driving to tea; m2 (Asr, ends 18:00, margin 15) is the leg after.
+    await s.arrived();
+    await s.startJourney();
+    // At the tea leg's start, m2 is reached lead after now.
+    final lead = trip.legs[2].plannedArrival.difference(
+      trip.legs[1].plannedStart,
+    );
+    final deadline = DateTime.utc(2026, 6, 1, 17, 45);
+    clock = deadline.subtract(lead).add(const Duration(minutes: 5));
+    s.onPosition(const LatLng(0, 0.1), 20);
+    expect(s.atRisk, Prayer.asr);
+    clock = deadline.subtract(lead).subtract(const Duration(minutes: 5));
+    s.onPosition(const LatLng(0, 0.1), 20);
+    expect(s.atRisk, isNull);
+  });
+
+  test('no_risk_while_parked_at_reached_stop', () async {
+    clock = DateTime.utc(2026, 6, 1, 17, 50); // past every deadline
+    s.onPosition(trip.legs[0].to, 20);
+    expect(s.atRisk, isNotNull);
+    await s.arrived();
+    expect(s.atRisk, isNull);
+  });
+
   test('auto_arrival_never_at_200m', () {
     final far = LatLng(0, trip.legs[0].to.lng - lng(200));
     s.onPosition(far, 1.0);
