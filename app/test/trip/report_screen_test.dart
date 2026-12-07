@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:muslim_traveller/strings.dart';
 import 'package:muslim_traveller/trip/history_screen.dart';
+import 'package:muslim_traveller/trip/report.dart';
 import 'package:muslim_traveller/trip/report_screen.dart';
 import 'package:muslim_traveller/trip/route_map.dart';
 import 'package:muslim_traveller/trip/trip_record.dart';
@@ -58,18 +59,16 @@ void main() {
 
   testWidgets('print_calls_handler', (t) async {
     await wide(t);
-    var n = 0;
+    final printed = <String>[];
+    final r = trip('a', t0);
     await t.pumpWidget(
       MaterialApp(
-        home: ReportScreen(
-          trip: trip('a', t0),
-          tileUrl: '',
-          onPrint: () => n++,
-        ),
+        home: ReportScreen(trip: r, tileUrl: '', onPrint: printed.add),
       ),
     );
     await t.tap(find.text(S.print));
-    expect(n, 1);
+    // The report as plain text: a Flutter canvas doesn't print.
+    expect(printed, [TripReport(r).asText()]);
   });
 
   testWidgets('share_falls_back_to_clipboard', (t) async {

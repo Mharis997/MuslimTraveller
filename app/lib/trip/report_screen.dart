@@ -21,7 +21,9 @@ class ReportScreen extends StatelessWidget {
     this.tileUrl = osmTileUrl,
   });
   final TripRecord trip;
-  final void Function()? onPrint;
+
+  /// Prints the report text; the browser's print by default.
+  final void Function(String text)? onPrint;
   final Future<void> Function(String text)? share;
   final VoidCallback? onDone;
   final String tileUrl;
@@ -92,7 +94,7 @@ class ReportScreen extends StatelessWidget {
       ),
       persistentFooterButtons: [
         OutlinedButton(
-          onPressed: onPrint ?? printPage,
+          onPressed: () => (onPrint ?? printPage)(r.asText()),
           child: const Text(S.print),
         ),
         OutlinedButton(

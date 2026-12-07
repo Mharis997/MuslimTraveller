@@ -146,6 +146,38 @@ void main() {
     );
   });
 
+  testWidgets('keep_screen_on_returns_after_maps_handoff', (t) async {
+    final calls = <bool>[];
+    t.view.physicalSize = const Size(2400, 6000);
+    addTearDown(t.view.reset);
+    await t.pumpWidget(
+      MaterialApp(
+        home: TripScreen(
+          session: s,
+          planner: () => planner,
+          positions: gps.stream,
+          tileUrl: '',
+          keepScreenOn: true,
+          wakeLock: (on) async => calls.add(on),
+        ),
+      ),
+    );
+    expect(calls, [true]);
+    // Google Maps takes over the tab; the browser drops the wake lock.
+    for (final st in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      t.binding.handleAppLifecycleStateChanged(st);
+    }
+    await t.pump();
+    expect(calls, [true, true]);
+    await t.pumpWidget(const SizedBox());
+    expect(calls, [true, true, false]);
+  });
+
   testWidgets('open_in_google_maps_launches_leg', (t) async {
     await show(t);
     await t.tap(find.text(S.openInMaps));

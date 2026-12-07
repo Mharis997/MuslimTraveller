@@ -30,6 +30,8 @@ double speedOf(Position p, Position? prev) {
       dt;
 }
 
+Future<void> _wakelock(bool on) => WakelockPlus.toggle(enable: on);
+
 /// The device GPS as (position, speed in m/s).
 Stream<(LatLng, double)> _gps() {
   Position? prev;
@@ -54,7 +56,9 @@ class TripScreen extends StatefulWidget {
     this.tileUrl = osmTileUrl,
     this.exitTo,
     this.onExit,
-  }) : launch = launch ?? launchExternal;
+    Future<void> Function(bool on)? wakeLock,
+  }) : launch = launch ?? launchExternal,
+       wakeLock = wakeLock ?? _wakelock;
   final TripSession session;
 
   /// A fresh planner per re-plan.
@@ -64,6 +68,9 @@ class TripScreen extends StatefulWidget {
   final Stream<(LatLng, double)>? positions;
   final Future<bool> Function(Uri) launch;
   final bool keepScreenOn;
+
+  /// Turns the screen wake lock on or off (tests replace it).
+  final Future<void> Function(bool on) wakeLock;
   final String tileUrl;
 
   /// Where the trip's end leads; null pops back to the first route (Edit).
@@ -80,6 +87,7 @@ class _TripScreenState extends State<TripScreen> {
   TripSession get s => widget.session;
   StreamSubscription<(LatLng, double)>? _sub;
   Timer? _tick;
+  AppLifecycleListener? _life;
   LatLng? _here;
   bool _replanning = false;
   String? _note;
@@ -103,7 +111,12 @@ class _TripScreenState extends State<TripScreen> {
       },
     );
     _tick = Timer.periodic(const Duration(seconds: 30), (_) => setState(() {}));
-    if (widget.keepScreenOn) _wake(true);
+    if (widget.keepScreenOn) {
+      _wake(true);
+      // Browsers drop the wake lock while the tab is hidden (the Google Maps
+      // hand-off): take it again on return.
+      _life = AppLifecycleListener(onResume: () => _wake(true));
+    }
   }
 
   @override
@@ -111,13 +124,14 @@ class _TripScreenState extends State<TripScreen> {
     s.removeListener(_changed);
     _sub?.cancel();
     _tick?.cancel();
+    _life?.dispose();
     if (widget.keepScreenOn) _wake(false);
     super.dispose();
   }
 
   Future<void> _wake(bool on) async {
     try {
-      await WakelockPlus.toggle(enable: on);
+      await widget.wakeLock(on);
     } catch (_) {} // not every browser has a wake lock
   }
 
