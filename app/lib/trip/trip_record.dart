@@ -199,7 +199,7 @@ class TripRecord {
 
           return TripLeg(
             name: i < n ? p.stops[i].name : destination.name,
-            to: i < n ? p.stops[i].location : leg.points.last,
+            to: i < n ? p.stops[i].location : destination.location,
             type: i < n ? p.stops[i].type : null,
             covers: [for (final w in cov) w.prayer],
             coversUntil: [for (final w in cov) w.end],

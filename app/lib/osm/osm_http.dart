@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import '../strings.dart';
+
 class MapServiceException implements Exception {
   final String message;
   const MapServiceException(this.message);
@@ -17,7 +19,7 @@ class RequestBudget {
 
   void spend() {
     if (used >= limit) {
-      throw const MapServiceException('Planning limit reached');
+      throw const MapServiceException(S.planningLimit);
     }
     used++;
   }

@@ -121,7 +121,7 @@ class _OverviewScreenState extends State<OverviewScreen> {
       return;
     }
     final at = _plan.stops.isEmpty
-        ? _plan.route.legs.last.points.last
+        ? c.destination?.location ?? _plan.route.legs.last.points.last
         : _plan.stops.first.location;
     final messenger = ScaffoldMessenger.of(context);
     // Opened first, still inside the tap, so the browser allows the tab.

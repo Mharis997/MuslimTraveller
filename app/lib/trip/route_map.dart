@@ -40,10 +40,14 @@ class RouteMap extends StatelessWidget {
     required this.line,
     required this.markers,
     this.tileUrl = osmTileUrl,
-  });
+    Future<bool> Function(Uri)? launch,
+  }) : launch = launch ?? launchExternal;
   final List<LatLng> line;
   final List<RouteMarker> markers;
   final String tileUrl;
+
+  /// Opens the attribution link (tests replace it).
+  final Future<bool> Function(Uri) launch;
 
   @override
   Widget build(BuildContext context) {
@@ -92,16 +96,28 @@ class RouteMap extends StatelessWidget {
             ),
           ],
         ),
-        const Positioned(
+        Positioned(
           right: 0,
           bottom: 0,
-          child: ColoredBox(
-            color: Color(0xB3FFFFFF),
-            child: Padding(
-              padding: EdgeInsets.all(2),
-              child: Text(
-                '© OpenStreetMap contributors',
-                style: TextStyle(fontSize: 11, color: Colors.black87),
+          child: Semantics(
+            link: true,
+            child: GestureDetector(
+              onTap: () =>
+                  launch(Uri.parse('https://www.openstreetmap.org/copyright'))
+                      .catchError((_) => false),
+              child: const ColoredBox(
+                color: Color(0xB3FFFFFF),
+                child: Padding(
+                  padding: EdgeInsets.all(2),
+                  child: Text(
+                    '© OpenStreetMap contributors',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: Colors.black87,
+                      decoration: TextDecoration.underline,
+                    ),
+                  ),
+                ),
               ),
             ),
           ),

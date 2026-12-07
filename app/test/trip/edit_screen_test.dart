@@ -77,5 +77,9 @@ void main() {
     await t.pump(const Duration(milliseconds: 1));
     await t.pumpAndSettle();
     expect(p.searches, ['Lahore']);
+    expect(p.typing, [true]); // as-you-type: Photon only
+    await t.testTextInput.receiveAction(TextInputAction.search);
+    await t.pumpAndSettle();
+    expect(p.typing, [true, false]); // a submit may fall back
   });
 }

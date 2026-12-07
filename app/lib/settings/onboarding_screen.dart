@@ -27,9 +27,11 @@ Future<LatLng> currentPosition() async {
   return LatLng(pos.latitude, pos.longitude);
 }
 
-/// Throws on any failure; the screen falls back to '' (Muslim World League).
-Future<String> detectCountryFromGps(PhotonSearch photon) async =>
-    photon.countryAt(await currentPosition());
+/// Throws on any failure, also when the lookup takes over 10 s; the screen
+/// falls back to '' (Muslim World League).
+Future<String> detectCountryFromGps(PhotonSearch photon) async => photon
+    .countryAt(await currentPosition())
+    .timeout(const Duration(seconds: 10));
 
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({

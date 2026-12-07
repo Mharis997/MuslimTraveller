@@ -158,6 +158,18 @@ void main() {
     expect(s.atRisk, Prayer.dhuhr);
   });
 
+  test('eta_moves_on_without_new_fixes', () {
+    final l = trip.legs[0];
+    final dur = l.plannedArrival.difference(l.plannedStart);
+    clock = DateTime.utc(2026, 6, 1, 14, 30).subtract(dur);
+    s.onPosition(const LatLng(0, 0), 20); // eta 14:30, before 14:40
+    expect(s.atRisk, isNull);
+    clock = clock.add(const Duration(minutes: 10)); // stuck, no new fix
+    expect(s.progress!.eta, closeTo14(40));
+    clock = clock.add(const Duration(minutes: 1));
+    expect(s.atRisk, Prayer.dhuhr);
+  });
+
   test('replan_request_reached_counts_as_done', () async {
     await s.arrived();
     await s.startJourney(); // left mosque 1

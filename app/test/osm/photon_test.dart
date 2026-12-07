@@ -96,6 +96,25 @@ void main() {
     expect(urls.last.queryParameters['format'], 'jsonv2');
   });
 
+  test('typing_never_uses_nominatim', () async {
+    final hosts = <String>[];
+    final s = _s((r) async {
+      hosts.add(r.url.host);
+      return http.Response('', 503);
+    });
+    await expectLater(
+      s.search('Lah', typing: true),
+      throwsA(
+        isA<MapServiceException>().having(
+          (e) => e.message,
+          'message',
+          startsWith('Search unavailable'),
+        ),
+      ),
+    );
+    expect(hosts, ['photon.komoot.io']);
+  });
+
   test('search_both_fail_throws', () async {
     final s = _s((_) async => http.Response('', 503));
     await expectLater(

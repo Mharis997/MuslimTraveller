@@ -330,6 +330,23 @@ void main() {
     expect([for (final l in trip.legs) l.toJson()], before);
   });
 
+  testWidgets('risk_banner_appears_without_new_fixes', (t) async {
+    final l = trip.legs[0];
+    clock = DateTime.utc(
+      2026,
+      6,
+      1,
+      14,
+      30,
+    ).subtract(l.plannedArrival.difference(l.plannedStart));
+    await show(t);
+    await fix(t, const LatLng(0, 0));
+    expect(find.text('Dhuhr at risk'), findsNothing);
+    clock = clock.add(const Duration(minutes: 11)); // stuck in traffic
+    await t.pump(const Duration(seconds: 30)); // the screen's tick
+    expect(find.text('Dhuhr at risk'), findsOneWidget);
+  });
+
   testWidgets('risk_banner_for_next_prayer_stop', (t) async {
     // On the tea leg, far too late for m2's Asr on the leg after.
     trip.legs[0]

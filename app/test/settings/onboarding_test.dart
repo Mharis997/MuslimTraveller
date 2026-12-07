@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:muslim_traveller/osm/osm_http.dart';
@@ -31,6 +33,29 @@ class NoFixGeolocator extends GeolocatorPlatform {
   @override
   Future<Position> getCurrentPosition({LocationSettings? locationSettings}) =>
       Completer<Position>().future;
+}
+
+/// Permission granted; a fix at once.
+class FixGeolocator extends GeolocatorPlatform {
+  @override
+  Future<LocationPermission> checkPermission() async =>
+      LocationPermission.whileInUse;
+
+  @override
+  Future<Position> getCurrentPosition({
+    LocationSettings? locationSettings,
+  }) async => Position(
+    longitude: 67.01,
+    latitude: 24.86,
+    timestamp: DateTime.utc(2026),
+    accuracy: 5,
+    altitude: 0,
+    altitudeAccuracy: 0,
+    heading: 0,
+    headingAccuracy: 0,
+    speed: 0,
+    speedAccuracy: 0,
+  );
 }
 
 void useGeolocator(GeolocatorPlatform g) {
@@ -97,6 +122,24 @@ void main() {
         return const LatLng(0, 0);
       });
       fa.elapse(const Duration(seconds: 39)); // 30 s dialog + 9 s waiting
+      expect(error, isNull);
+      fa.elapse(const Duration(seconds: 2));
+      expect(error, isA<TimeoutException>());
+    });
+  });
+
+  test('country_lookup_gives_up_after_10s', () {
+    useGeolocator(FixGeolocator());
+    fakeAsync((fa) {
+      Object? error;
+      final never = OsmHttp(
+        client: MockClient((_) => Completer<http.Response>().future),
+      );
+      detectCountryFromGps(PhotonSearch(never)).catchError((Object e) {
+        error = e;
+        return '';
+      });
+      fa.elapse(const Duration(seconds: 9));
       expect(error, isNull);
       fa.elapse(const Duration(seconds: 2));
       expect(error, isA<TimeoutException>());

@@ -8,8 +8,11 @@ import 'trip_store.dart';
 
 class LegProgress {
   final int doneMeters, remainingMeters;
-  final DateTime eta;
-  const LegProgress(this.doneMeters, this.remainingMeters, this.eta);
+  final DateTime Function() _eta;
+  const LegProgress(this.doneMeters, this.remainingMeters, this._eta);
+
+  /// Read from the clock each time, so it moves on between GPS fixes.
+  DateTime get eta => _eta();
 }
 
 /// The live state of a trip being driven. Fed positions by the screen.
@@ -96,10 +99,12 @@ class TripSession extends ChangeNotifier {
     final remaining = max(0, l.distanceMeters - done);
     final secs = l.plannedArrival.difference(l.plannedStart).inSeconds;
     final speed = secs > 0 ? l.distanceMeters / secs : 0.0;
-    final eta = speed > 0
-        ? now().add(Duration(seconds: (remaining / speed).round()))
-        : l.plannedArrival;
-    return LegProgress(done, remaining, eta);
+    final left = Duration(seconds: speed > 0 ? (remaining / speed).round() : 0);
+    return LegProgress(
+      done,
+      remaining,
+      speed > 0 ? () => now().add(left) : () => l.plannedArrival,
+    );
   }
 
   /// Never throws: a failed save must not stop the trip or crash a button.

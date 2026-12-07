@@ -34,6 +34,28 @@ void main() {
     expect(find.textContaining('OpenStreetMap'), findsOneWidget);
   });
 
+  testWidgets('attribution_links_to_osm_copyright', (t) async {
+    final got = <Uri>[];
+    await t.pumpWidget(
+      MaterialApp(
+        home: SizedBox(
+          height: 300,
+          child: RouteMap(
+            tileUrl: '',
+            line: const [LatLng(24.86, 67.01), LatLng(26.0, 67.1)],
+            markers: const [],
+            launch: (u) async {
+              got.add(u);
+              return true;
+            },
+          ),
+        ),
+      ),
+    );
+    await t.tap(find.text('© OpenStreetMap contributors'));
+    expect(got, [Uri.parse('https://www.openstreetmap.org/copyright')]);
+  });
+
   testWidgets('route_map_empty_line_is_blank', (t) async {
     await t.pumpWidget(
       const MaterialApp(

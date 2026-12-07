@@ -22,9 +22,8 @@ Future<void> main() async {
   final cache = <String, List<PlaceCandidate>>{}; // session place cache
   final photon = PhotonSearch(http);
   late final TripController trip;
-  // High-latitude rules follow the trip's origin.
   PlannerSettings settings() =>
-      store.value.toPlanner(at: trip.origin?.location);
+      store.value.toPlanner(at: settingsOrigin(trip, trips));
   trip = TripController(
     planner: () {
       final b = RequestBudget(); // each plan() gets a fresh request budget
@@ -52,6 +51,11 @@ Future<void> main() async {
     ),
   );
 }
+
+/// Where high-latitude rules are taken: the trip being planned, else the
+/// trip still in progress (after a reload the planner has no origin yet).
+LatLng? settingsOrigin(TripController c, TripStore trips) =>
+    c.origin?.location ?? trips.active?.origin.location;
 
 class MuslimTravellerApp extends StatelessWidget {
   const MuslimTravellerApp({

@@ -42,6 +42,9 @@ class FakePlaces implements PlaceSearch {
   Object? error;
   final searches = <String>[];
 
+  /// Whether each search came from typing (true) or a submit (false).
+  final typing = <bool>[];
+
   @override
   Future<List<PlaceCandidate>> alongRoute(
     String query,
@@ -62,8 +65,13 @@ class FakePlaces implements PlaceSearch {
     return nearby;
   }
 
-  Future<List<PlaceCandidate>> search(String q, {LatLng? near}) async {
+  Future<List<PlaceCandidate>> search(
+    String q, {
+    LatLng? near,
+    bool typing = false,
+  }) async {
     searches.add(q);
+    this.typing.add(typing);
     if (error != null) throw error!;
     return text;
   }

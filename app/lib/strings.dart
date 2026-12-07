@@ -56,6 +56,7 @@ abstract final class S {
   static const noRisk = 'No prayer will be missed, in sha Allah';
   static const ok = 'OK';
   static String couldntPlan(String m) => 'Couldn\'t plan the trip: $m';
+  static const planningLimit = 'Planning limit reached';
   static const searchHint = 'Search places';
   static const noPlacesFound = 'No places found';
   static String searchFailed(String m) => 'Search failed: $m';

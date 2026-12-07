@@ -8,7 +8,13 @@ class PhotonSearch {
   PhotonSearch(this._http);
   final OsmHttp _http;
 
-  Future<List<PlaceCandidate>> search(String text, {LatLng? near}) async {
+  /// [typing]: an as-you-type search, which Nominatim's usage policy
+  /// forbids, so it never falls back there.
+  Future<List<PlaceCandidate>> search(
+    String text, {
+    LatLng? near,
+    bool typing = false,
+  }) async {
     final q = Uri.encodeQueryComponent(text);
     try {
       final b = await _http.getJson(
@@ -30,7 +36,8 @@ class PhotonSearch {
             );
           }(),
       ];
-    } on MapServiceException {
+    } on MapServiceException catch (e) {
+      if (typing) throw MapServiceException('Search unavailable: ${e.message}');
       try {
         final b = await _http.getJson(
           'Nominatim',

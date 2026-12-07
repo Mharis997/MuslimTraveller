@@ -50,6 +50,20 @@ void main() {
     expect(t.legs[3].plannedDeparture, isNull);
   });
 
+  test('destination_leg_goes_to_the_destination', () {
+    // The route may end on the road, short of the place itself.
+    const there = NamedPlace('Away', LatLng(0.002, 0.9));
+    final t = TripRecord.fromPlan(
+      fixturePlan(),
+      home,
+      there,
+      fixtureSettings,
+      id: 'd',
+      startedAt: t0,
+    );
+    expect(t.legs.last.to.lat, 0.002);
+  });
+
   test('json_round_trip', () {
     final t = rec()
       ..current = 2

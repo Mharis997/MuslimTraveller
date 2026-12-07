@@ -54,7 +54,11 @@ class TripController extends ChangeNotifier {
   final TripPlanner Function() planner;
   final RouteProvider routes;
   final PlaceSearch places;
-  final Future<List<PlaceCandidate>> Function(String text, {LatLng? near})
+  final Future<List<PlaceCandidate>> Function(
+    String text, {
+    LatLng? near,
+    bool typing,
+  })
   searchText;
   final PlannerSettings Function() settings;
   final DateTime Function() now;

@@ -5,11 +5,18 @@ import 'package:material_ui/material_ui.dart';
 import '../strings.dart';
 import 'trip_controller.dart';
 
+/// Searches for [text]; [typing] when it runs as the user types rather than
+/// on submit.
+typedef PlaceSearchFn = Future<List<NamedPlace>> Function(
+  String text, {
+  bool typing,
+});
+
 /// A bottom sheet to search for a place; pops with the chosen one or null.
 /// [initial] results (e.g. fuel suggestions) show before any search.
 Future<NamedPlace?> showPlaceSearch(
   BuildContext context,
-  Future<List<NamedPlace>> Function(String text) search, {
+  PlaceSearchFn search, {
   Future<List<NamedPlace>>? initial,
 }) => showModalBottomSheet<NamedPlace>(
   context: context,
@@ -19,7 +26,7 @@ Future<NamedPlace?> showPlaceSearch(
 
 class PlaceSearchSheet extends StatefulWidget {
   const PlaceSearchSheet({super.key, required this.search, this.initial});
-  final Future<List<NamedPlace>> Function(String text) search;
+  final PlaceSearchFn search;
   final Future<List<NamedPlace>>? initial;
 
   @override
@@ -36,11 +43,11 @@ class _PlaceSearchSheetState extends State<PlaceSearchSheet> {
     super.dispose();
   }
 
-  void _run(String t) {
+  void _run(String t, {bool typing = false}) {
     _debounce?.cancel();
     if (t.trim().isNotEmpty) {
       setState(() {
-        _results = widget.search(t.trim());
+        _results = widget.search(t.trim(), typing: typing);
       });
     }
   }
@@ -69,7 +76,7 @@ class _PlaceSearchSheetState extends State<PlaceSearchSheet> {
             if (t.trim().length >= 3) {
               _debounce = Timer(
                 const Duration(milliseconds: 500),
-                () => _run(t),
+                () => _run(t, typing: true),
               );
             }
           },

@@ -97,9 +97,13 @@ class _EditScreenState extends State<EditScreen> {
   );
 
   Future<NamedPlace?> _pick({Future<List<NamedPlace>>? initial}) =>
-      showPlaceSearch(context, (t) async {
+      showPlaceSearch(context, (t, {typing = false}) async {
         return [
-          for (final p in await c.searchText(t, near: c.origin?.location))
+          for (final p in await c.searchText(
+            t,
+            near: c.origin?.location,
+            typing: typing,
+          ))
             NamedPlace(p.name, p.location),
         ];
       }, initial: initial);
