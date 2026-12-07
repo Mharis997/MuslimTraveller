@@ -40,6 +40,9 @@ class FakePlanner implements TripPlanner {
   }
 
   @override
+  PlannerSettings get settings => fixtureSettings;
+
+  @override
   dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
 }
 
@@ -60,16 +63,12 @@ void main() {
       fixturePlan(),
       home,
       away,
+      fixtureSettings,
       id: 'a',
       startedAt: t0,
     );
     await store.save(trip);
-    s = TripSession(
-      trip,
-      store,
-      margin: const Duration(minutes: 15),
-      now: () => clock,
-    );
+    s = TripSession(trip, store, now: () => clock);
     gps = StreamController<(LatLng, double)>();
     launched = [];
     planner = FakePlanner(NoPrayerAtRisk.new);
@@ -141,7 +140,8 @@ void main() {
     expect(find.byType(LinearProgressIndicator), findsNWidgets(2));
     expect(find.byType(RouteMap), findsOneWidget);
     expect(
-      find.text('Dhuhr by ${hhmm(DateTime.utc(2026, 6, 1, 14, 45))}'),
+      // Dhuhr ends 15:00, minus the 20 min prayer dwell.
+      find.text('Dhuhr by ${hhmm(DateTime.utc(2026, 6, 1, 14, 40))}'),
       findsOneWidget,
     );
   });
@@ -397,11 +397,7 @@ void main() {
         trips: trips,
         trip: fakeController(),
         detectCountry: () async => 'PK',
-        active: TripSession(
-          trips.active!,
-          trips,
-          margin: const Duration(minutes: 15),
-        ),
+        active: TripSession(trips.active!, trips),
       ),
     );
     await t.pump();

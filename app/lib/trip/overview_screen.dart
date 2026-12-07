@@ -133,6 +133,7 @@ class _OverviewScreenState extends State<OverviewScreen> {
         _plan,
         o,
         d,
+        c.settings(),
         id: '${now.microsecondsSinceEpoch}',
         startedAt: now,
       );

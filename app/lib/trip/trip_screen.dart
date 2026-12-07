@@ -53,7 +53,6 @@ class TripScreen extends StatefulWidget {
     this.keepScreenOn = false,
     this.tileUrl = osmTileUrl,
     this.exitTo,
-    this.prayerDwell = const Duration(minutes: 20),
   }) : launch = launch ?? launchExternal;
   final TripSession session;
 
@@ -68,9 +67,6 @@ class TripScreen extends StatefulWidget {
 
   /// Where the trip's end leads; null pops back to the first route (Edit).
   final WidgetBuilder? exitTo;
-
-  /// The planner's prayer dwell, for the end-of-trip report.
-  final Duration prayerDwell;
 
   @override
   State<TripScreen> createState() => _TripScreenState();
@@ -137,7 +133,6 @@ class _TripScreenState extends State<TripScreen> {
         MaterialPageRoute<void>(
           builder: (_) => ReportScreen(
             trip: s.trip,
-            prayerDwell: widget.prayerDwell,
             tileUrl: widget.tileUrl,
             onDone: () => _exit(nav),
           ),
@@ -219,10 +214,11 @@ class _TripScreenState extends State<TripScreen> {
         !identical(legs, s.trip.legs) ||
         cur != s.trip.current ||
         reached != s.leg.actualArrival;
+    final planner = widget.planner();
     PlanResult? r;
     String? error;
     try {
-      r = await widget.planner().plan(s.replanRequest(here));
+      r = await planner.plan(s.replanRequest(here));
     } catch (e) {
       error = S.couldntPlan(errorText(e));
     }
@@ -241,7 +237,7 @@ class _TripScreenState extends State<TripScreen> {
           isScrollControlled: true,
           builder: (_) => ReplanSheet(plan: r as Planned),
         );
-        if (ok == true && !stale()) await s.continueWith(r);
+        if (ok == true && !stale()) await s.continueWith(r, planner.settings);
     }
   }
 
@@ -347,7 +343,7 @@ class _TripScreenState extends State<TripScreen> {
                     Text(
                       S.prayBy(
                         deadline.deadlinePrayer!,
-                        hhmm(deadline.windowEnd!.subtract(s.margin)),
+                        hhmm(deadline.deadline!),
                       ),
                       style: big,
                     ),

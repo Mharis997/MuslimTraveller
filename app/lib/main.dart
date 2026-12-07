@@ -48,14 +48,7 @@ Future<void> main() async {
       trips: trips,
       trip: trip,
       detectCountry: () => detectCountryFromGps(photon),
-      active: open == null
-          ? null
-          : TripSession(
-              open,
-              trips,
-              margin: store.value.toPlanner().margin,
-              now: trip.now,
-            ),
+      active: open == null ? null : TripSession(open, trips, now: trip.now),
     ),
   );
 }
@@ -91,7 +84,6 @@ class MuslimTravellerApp extends StatelessWidget {
               planner: trip.planner,
               keepScreenOn: store.value.keepScreenOn,
               exitTo: _edit,
-              prayerDwell: trip.settings().prayerDwell,
             )
           : store.value.onboarded
           ? _edit(context)

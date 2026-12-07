@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:muslim_traveller/trip/trip_controller.dart';
 import 'package:muslim_traveller/trip/trip_record.dart';
@@ -8,8 +10,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../fakes.dart';
 import 'trip_fixtures.dart';
 
-TripRecord rec() =>
-    TripRecord.fromPlan(fixturePlan(), home, away, id: 'a', startedAt: t0);
+TripRecord rec() => TripRecord.fromPlan(
+  fixturePlan(),
+  home,
+  away,
+  fixtureSettings,
+  id: 'a',
+  startedAt: t0,
+);
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
@@ -19,7 +27,14 @@ void main() {
     expect(t.legs.length, 4);
     expect(t.legs[0].type, StopType.mosque);
     expect(t.legs[0].covers, [Prayer.dhuhr]);
-    expect(t.legs[0].windowEnd, DateTime.utc(2026, 6, 1, 15));
+    expect(
+      t.legs[0].deadline,
+      DateTime.utc(2026, 6, 1, 14, 40),
+    ); // 15:00 - 20 min dwell
+    expect(t.legs[0].latestArrival, [DateTime.utc(2026, 6, 1, 14, 40)]);
+    expect(t.legs[3].latestArrival, [
+      DateTime.utc(2026, 6, 1, 19, 45),
+    ]); // 20:00 - margin
     expect(t.legs[0].coversUntil, [DateTime.utc(2026, 6, 1, 15)]);
     expect(t.prayed.map((w) => (w.prayer, w.end)), [
       (Prayer.fajr, DateTime.utc(2026, 6, 1, 11)),
@@ -28,7 +43,7 @@ void main() {
     expect(t.legs[0].plannedDeparture, p.timeline.departureFrom(0));
     expect(t.legs[0].plannedStart, t0);
     expect(t.legs[1].covers, isEmpty);
-    expect(t.legs[1].windowEnd, isNull);
+    expect(t.legs[1].deadline, isNull);
     expect(t.legs[3].type, isNull);
     expect(t.legs[3].covers, [Prayer.maghrib]);
     expect(t.legs[3].plannedArrival, p.timeline.arrival);
@@ -99,12 +114,13 @@ void main() {
       plan,
       NamedPlace('A', along(0)),
       NamedPlace('B', along(1)),
+      settings,
       id: 'r',
       startedAt: now,
     );
     expect(t.legs.length, plan.stops.length + 1);
     expect(t.legs.first.covers, [Prayer.asr]);
-    expect(t.legs.first.windowEnd, DateTime.utc(2026, 6, 1, 10, 30));
+    expect(t.legs.first.deadline, DateTime.utc(2026, 6, 1, 10, 10));
     expect(t.legs.last.type, isNull);
   });
 
@@ -127,5 +143,16 @@ void main() {
       (await SharedPreferences.getInstance()).getString('trips'),
       '[{"id":"a"}]',
     );
+    // A trip saved before legs had latestArrival.
+    final old = rec().toJson();
+    for (final l in old['legs'] as List) {
+      (l as Map).remove('latestArrival');
+    }
+    SharedPreferences.setMockInitialValues({
+      'trips': jsonEncode([old]),
+      'activeTrip': 'a',
+    });
+    s = await TripStore.load();
+    expect(s.active, isNull);
   });
 }

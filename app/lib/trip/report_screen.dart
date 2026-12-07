@@ -15,14 +15,12 @@ class ReportScreen extends StatelessWidget {
   const ReportScreen({
     super.key,
     required this.trip,
-    required this.prayerDwell,
     this.onPrint,
     this.share,
     this.onDone,
     this.tileUrl = osmTileUrl,
   });
   final TripRecord trip;
-  final Duration prayerDwell;
   final void Function()? onPrint;
   final Future<void> Function(String text)? share;
   final VoidCallback? onDone;
@@ -40,7 +38,7 @@ class ReportScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final r = TripReport(trip, prayerDwell: prayerDwell);
+    final r = TripReport(trip);
     final th = Theme.of(context), t = trip;
     String h(DateTime? d) => d == null ? S.notRecorded : hhmm(d);
     final line = [for (final l in t.legs) ...l.points];
@@ -83,7 +81,7 @@ class ReportScreen extends StatelessWidget {
               ],
             ),
           ),
-          for (final l in t.legs) _StopRow(l, prayerDwell),
+          for (final l in t.legs) _StopRow(l),
           const ListTile(title: Text(S.prayersHeader)),
           for (final p in r.prayers)
             ListTile(
@@ -109,9 +107,8 @@ class ReportScreen extends StatelessWidget {
 }
 
 class _StopRow extends StatelessWidget {
-  const _StopRow(this.l, this.dwell);
+  const _StopRow(this.l);
   final TripLeg l;
-  final Duration dwell;
 
   @override
   Widget build(BuildContext context) {

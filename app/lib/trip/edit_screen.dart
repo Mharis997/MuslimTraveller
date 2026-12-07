@@ -83,15 +83,9 @@ class _EditScreenState extends State<EditScreen> {
         controller: c,
         trips: widget.trips,
         tripScreen: (r) => TripScreen(
-          session: TripSession(
-            r,
-            widget.trips!,
-            margin: c.settings().margin,
-            now: c.now,
-          ),
+          session: TripSession(r, widget.trips!, now: c.now),
           planner: c.planner,
           keepScreenOn: widget.store.value.keepScreenOn,
-          prayerDwell: c.settings().prayerDwell,
         ),
       ),
     ),
@@ -123,10 +117,7 @@ class _EditScreenState extends State<EditScreen> {
             tooltip: S.historyTitle,
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
-                builder: (_) => HistoryScreen(
-                  store: widget.trips!,
-                  prayerDwell: c.settings().prayerDwell,
-                ),
+                builder: (_) => HistoryScreen(store: widget.trips!),
               ),
             ),
           ),

@@ -13,13 +13,12 @@ import 'package:muslim_traveller/trip/trip_controller.dart';
 
 import 'trip_fixtures.dart';
 
-const dwell = Duration(minutes: 20);
-
 TripRecord trip(String id, DateTime start, {String? dest}) {
   final r = TripRecord.fromPlan(
     fixturePlan(),
     home,
     dest == null ? away : NamedPlace(dest, away.location),
+    fixtureSettings,
     id: id,
     startedAt: start,
   );
@@ -42,11 +41,7 @@ void main() {
     await wide(t);
     await t.pumpWidget(
       MaterialApp(
-        home: ReportScreen(
-          trip: trip('a', t0),
-          prayerDwell: dwell,
-          tileUrl: '',
-        ),
+        home: ReportScreen(trip: trip('a', t0), tileUrl: ''),
       ),
     );
     expect(find.text(S.tripCompleted), findsWidgets);
@@ -68,7 +63,6 @@ void main() {
       MaterialApp(
         home: ReportScreen(
           trip: trip('a', t0),
-          prayerDwell: dwell,
           tileUrl: '',
           onPrint: () => n++,
         ),
@@ -100,7 +94,6 @@ void main() {
       MaterialApp(
         home: ReportScreen(
           trip: trip('a', t0),
-          prayerDwell: dwell,
           tileUrl: '',
           share: (_) async => throw UnsupportedError('no share'),
         ),
@@ -123,7 +116,7 @@ void main() {
     expect([for (final x in store.history) x.id], ['new', 'old']);
     await t.pumpWidget(
       MaterialApp(
-        home: HistoryScreen(store: store, prayerDwell: dwell, tileUrl: ''),
+        home: HistoryScreen(store: store, tileUrl: ''),
       ),
     );
     expect(

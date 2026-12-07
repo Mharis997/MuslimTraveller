@@ -16,38 +16,33 @@ class LegProgress {
 class TripSession extends ChangeNotifier {
   final TripRecord trip;
   final TripStore store;
-  final Duration margin;
   final DateTime Function() now;
   LegProgress? progress;
   DateTime? _qualifying;
 
-  TripSession(
-    this.trip,
-    this.store, {
-    required this.margin,
-    DateTime Function()? now,
-  }) : now = now ?? DateTime.now;
+  TripSession(this.trip, this.store, {DateTime Function()? now})
+    : now = now ?? DateTime.now;
 
   TripLeg get leg => trip.legs[trip.current];
   bool get finished => trip.endedAt != null;
 
   /// The next stop with a prayer deadline: the first unreached leg with a
-  /// window.
+  /// covered prayer.
   TripLeg? get nextPrayerLeg {
     for (final l in trip.legs.skip(trip.current)) {
-      if (l.actualArrival == null && l.windowEnd != null) return l;
+      if (l.actualArrival == null && l.deadline != null) return l;
     }
     return null;
   }
 
-  /// The prayer whose stop the projected arrival misses (its window minus
-  /// the margin). Later legs keep their planned spacing after the current
-  /// ETA. Never while parked at a reached stop.
+  /// The prayer whose stop the projected arrival misses (after its
+  /// [TripLeg.deadline]). Later legs keep their planned spacing after the
+  /// current ETA. Never while parked at a reached stop.
   Prayer? get atRisk {
     final p = progress, d = nextPrayerLeg;
     if (p == null || d == null || leg.actualArrival != null) return null;
     final eta = p.eta.add(d.plannedArrival.difference(leg.plannedArrival));
-    return eta.isAfter(d.windowEnd!.subtract(margin)) ? d.deadlinePrayer : null;
+    return eta.isAfter(d.deadline!) ? d.deadlinePrayer : null;
   }
 
   void onPosition(LatLng p, double speedMps) {
@@ -178,14 +173,13 @@ class TripSession extends ChangeNotifier {
     trip.current++;
   }
 
-  /// [p] starts at the current position, so its first leg replaces the
-  /// current one unless that is already reached. The record's overview
-  /// [TripRecord.route] is left as is.
-  Future<void> continueWith(Planned p) {
+  /// [p], planned with [settings], starts at the current position, so its
+  /// first leg replaces the current one unless that is already reached.
+  Future<void> continueWith(Planned p, PlannerSettings settings) {
     _leaveReached();
     trip.legs = [
       ...trip.legs.sublist(0, trip.current),
-      ...TripRecord.legsFromPlan(p, trip.destination),
+      ...TripRecord.legsFromPlan(p, trip.destination, settings),
     ];
     progress = null;
     _qualifying = null;
@@ -220,10 +214,10 @@ class TripSession extends ChangeNotifier {
           type: l.type,
           covers: dest ? const [] : l.covers,
           coversUntil: dest ? const [] : l.coversUntil,
+          latestArrival: dest ? const [] : l.latestArrival,
           plannedStart: merged.first.plannedStart.subtract(runShift),
           plannedArrival: l.plannedArrival.subtract(shift),
           plannedDeparture: l.plannedDeparture?.subtract(shift),
-          windowEnd: dest ? null : l.windowEnd,
           points: [
             for (var k = 0; k < merged.length; k++)
               ...merged[k].points.skip(k == 0 ? 0 : 1),

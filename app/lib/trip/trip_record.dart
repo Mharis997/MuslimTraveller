@@ -20,6 +20,13 @@ NamedPlace _unplace(Object? j) {
   return NamedPlace(m['name'] as String, _unll(m['at']));
 }
 
+const _pair = {
+  Prayer.dhuhr: Prayer.asr,
+  Prayer.asr: Prayer.dhuhr,
+  Prayer.maghrib: Prayer.isha,
+  Prayer.isha: Prayer.maghrib,
+};
+
 /// A prayer already prayed before the trip, with the end of its window.
 class PrayedWindow {
   final Prayer prayer;
@@ -39,21 +46,28 @@ class TripLeg {
   /// The end of each covered window, parallel to [covers].
   final List<DateTime> coversUntil;
 
+  /// The latest arrival that still makes each covered prayer, parallel to
+  /// [covers], by the planner's own coverage rule (see [legsFromPlan]).
+  final List<DateTime> latestArrival;
+
   /// When the leg's driving was planned to start (previous departure, or the
   /// trip's departure for the first leg).
   final DateTime plannedStart;
   final DateTime plannedArrival;
   final DateTime? plannedDeparture;
 
-  /// The earliest end among the windows this leg covers.
-  final DateTime? windowEnd;
   final List<LatLng> points;
   final int distanceMeters;
   DateTime? actualArrival, actualDeparture;
 
-  /// The prayer whose window ends at [windowEnd].
+  /// The earliest [latestArrival]: arriving later misses a prayer.
+  DateTime? get deadline => latestArrival.isEmpty
+      ? null
+      : latestArrival.reduce((a, b) => b.isBefore(a) ? b : a);
+
+  /// The prayer that [deadline] is for.
   Prayer? get deadlinePrayer =>
-      windowEnd == null ? null : covers[coversUntil.indexOf(windowEnd!)];
+      deadline == null ? null : covers[latestArrival.indexOf(deadline!)];
 
   TripLeg({
     required this.name,
@@ -61,10 +75,10 @@ class TripLeg {
     required this.type,
     required this.covers,
     required this.coversUntil,
+    required this.latestArrival,
     required this.plannedStart,
     required this.plannedArrival,
     required this.plannedDeparture,
-    required this.windowEnd,
     required this.points,
     required this.distanceMeters,
     this.actualArrival,
@@ -77,10 +91,10 @@ class TripLeg {
     'type': type?.name,
     'covers': [for (final c in covers) c.name],
     'coversUntil': [for (final d in coversUntil) _t(d)],
+    'latestArrival': [for (final d in latestArrival) _t(d)],
     'plannedStart': _t(plannedStart),
     'plannedArrival': _t(plannedArrival),
     'plannedDeparture': _t(plannedDeparture),
-    'windowEnd': _t(windowEnd),
     'points': [for (final p in points) _ll(p)],
     'distanceMeters': distanceMeters,
     'actualArrival': _t(actualArrival),
@@ -93,10 +107,10 @@ class TripLeg {
     type: j['type'] == null ? null : StopType.values.byName(j['type']),
     covers: [for (final c in j['covers'] as List) Prayer.values.byName(c)],
     coversUntil: [for (final d in j['coversUntil'] as List) _d(d)!],
+    latestArrival: [for (final d in j['latestArrival'] as List) _d(d)!],
     plannedStart: _d(j['plannedStart'])!,
     plannedArrival: _d(j['plannedArrival'])!,
     plannedDeparture: _d(j['plannedDeparture']),
-    windowEnd: _d(j['windowEnd']),
     points: [for (final p in j['points'] as List) _unll(p)],
     distanceMeters: j['distanceMeters'] as int,
     actualArrival: _d(j['actualArrival']),
@@ -134,7 +148,8 @@ class TripRecord {
   factory TripRecord.fromPlan(
     Planned p,
     NamedPlace origin,
-    NamedPlace destination, {
+    NamedPlace destination,
+    PlannerSettings settings, {
     required String id,
     required DateTime startedAt,
   }) => TripRecord(
@@ -142,7 +157,7 @@ class TripRecord {
     origin: origin,
     destination: destination,
     startedAt: startedAt,
-    legs: legsFromPlan(p, destination),
+    legs: legsFromPlan(p, destination, settings),
     route: p.timeline.polyline,
     prayed: [
       for (final c in p.coverage)
@@ -151,8 +166,16 @@ class TripRecord {
     ],
   );
 
-  /// One leg per stop plus the destination.
-  static List<TripLeg> legsFromPlan(Planned p, NamedPlace destination) {
+  /// One leg per stop plus the destination. A prayer's latest arrival
+  /// follows the planner's coverage: a combined pair (combining on, both
+  /// prayers at this stop) until the later end minus the combined dwell; one
+  /// prayer until its end minus the prayer dwell; the destination until the
+  /// end minus the margin.
+  static List<TripLeg> legsFromPlan(
+    Planned p,
+    NamedPlace destination,
+    PlannerSettings s,
+  ) {
     final n = p.stops.length;
     final tl = p.timeline;
     return [
@@ -167,20 +190,26 @@ class TripRecord {
                   : c.kind == CoverageKind.destination)
                 c.window,
           ];
-          DateTime? end;
-          for (final w in cov) {
-            if (end == null || w.end.isBefore(end)) end = w.end;
+          DateTime latest(PrayerWindow w) {
+            if (i == n) return w.end.subtract(s.margin);
+            final pw = s.combine
+                ? cov.where((x) => x.prayer == _pair[w.prayer]).firstOrNull
+                : null;
+            if (pw == null) return w.end.subtract(s.prayerDwell);
+            final end = pw.end.isAfter(w.end) ? pw.end : w.end;
+            return end.subtract(s.combinedDwell);
           }
+
           return TripLeg(
             name: i < n ? p.stops[i].name : destination.name,
             to: i < n ? p.stops[i].location : leg.points.last,
             type: i < n ? p.stops[i].type : null,
             covers: [for (final w in cov) w.prayer],
             coversUntil: [for (final w in cov) w.end],
+            latestArrival: [for (final w in cov) latest(w)],
             plannedStart: i == 0 ? tl.departure : tl.departureFrom(i - 1),
             plannedArrival: i < n ? tl.arrivalAt(i) : tl.arrival,
             plannedDeparture: i < n ? tl.departureFrom(i) : null,
-            windowEnd: end,
             points: leg.points,
             distanceMeters: leg.distanceMeters,
           );

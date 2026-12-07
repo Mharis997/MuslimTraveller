@@ -26,15 +26,11 @@ void main() {
       fixturePlan(),
       home,
       away,
+      fixtureSettings,
       id: 'a',
       startedAt: t0,
     );
-    s = TripSession(
-      trip,
-      store,
-      margin: const Duration(minutes: 15),
-      now: () => clock,
-    );
+    s = TripSession(trip, store, now: () => clock);
   });
 
   // metres east of the equator origin, as longitude
@@ -84,14 +80,14 @@ void main() {
   });
 
   test('at_risk_looks_at_next_prayer_stop', () async {
-    // Driving to tea; m2 (Asr, ends 18:00, margin 15) is the leg after.
+    // Driving to tea; m2 (Asr, ends 18:00, dwell 20) is the leg after.
     await s.arrived();
     await s.startJourney();
     // At the tea leg's start, m2 is reached lead after now.
     final lead = trip.legs[2].plannedArrival.difference(
       trip.legs[1].plannedStart,
     );
-    final deadline = DateTime.utc(2026, 6, 1, 17, 45);
+    final deadline = DateTime.utc(2026, 6, 1, 17, 40);
     clock = deadline.subtract(lead).add(const Duration(minutes: 5));
     s.onPosition(const LatLng(0, 0.1), 20);
     expect(s.atRisk, Prayer.asr);
@@ -116,20 +112,50 @@ void main() {
     expect(trip.legs[0].actualArrival, isNull);
   });
 
-  test('at_risk_when_eta_after_window_minus_margin', () {
-    // leg 0 covers dhuhr, window ends 15:00, margin 15 min; at the origin
+  test('at_risk_when_eta_after_latest_arrival', () {
+    // leg 0 covers dhuhr, window ends 15:00, prayer dwell 20 min; at the origin
     // eta = now + the leg's planned duration.
     final l = trip.legs[0];
     final dur = l.plannedArrival.difference(l.plannedStart);
     const origin = LatLng(0, 0);
-    clock = DateTime.utc(2026, 6, 1, 14, 50).subtract(dur);
+    clock = DateTime.utc(2026, 6, 1, 14, 45).subtract(dur);
     s.onPosition(origin, 20);
-    expect(s.progress!.eta, closeTo14(50));
+    expect(s.progress!.eta, closeTo14(45));
     expect(s.atRisk, Prayer.dhuhr);
-    clock = DateTime.utc(2026, 6, 1, 14, 40).subtract(dur);
+    clock = DateTime.utc(2026, 6, 1, 14, 35).subtract(dur);
     s.onPosition(origin, 20);
-    expect(s.progress!.eta, closeTo14(40));
+    expect(s.progress!.eta, closeTo14(35));
     expect(s.atRisk, isNull);
+  });
+
+  test('takhir_stop_is_not_at_risk_and_shows_isha_deadline', () async {
+    final plan = await takhirPlan();
+    final k = TripRecord.fromPlan(
+      plan,
+      takhirFrom,
+      takhirTo,
+      takhirSettings,
+      id: 'k',
+      startedAt: takhirStart,
+    );
+    clock = takhirStart;
+    final ks = TripSession(k, store, now: () => clock);
+    ks.onPosition(takhirFrom.location, 20); // on plan: M at about 16:40
+    expect(ks.atRisk, isNull);
+    // Both prayers until Isha's end (23:00) minus the combined dwell.
+    expect(ks.leg.deadline, DateTime.utc(2026, 6, 1, 22, 35));
+    clock = DateTime.utc(2026, 6, 1, 22, 30);
+    ks.onPosition(takhirFrom.location, 20); // still at A: M is ~40 min away
+    expect(ks.atRisk, isNotNull);
+  });
+
+  test('single_prayer_warns_before_report_would_say_late', () {
+    // Dhuhr ends 15:00, prayer dwell 20: arriving 14:42 is Late, so warn.
+    final l = trip.legs[0];
+    final dur = l.plannedArrival.difference(l.plannedStart);
+    clock = DateTime.utc(2026, 6, 1, 14, 42).subtract(dur);
+    s.onPosition(const LatLng(0, 0), 20);
+    expect(s.atRisk, Prayer.dhuhr);
   });
 
   test('replan_request_reached_counts_as_done', () async {
@@ -150,7 +176,7 @@ void main() {
     await s.startJourney();
     final before = trip.legs[0].toJson();
     final plan = fixturePlan();
-    await s.continueWith(plan);
+    await s.continueWith(plan, fixtureSettings);
     expect(trip.legs.length, 1 + 4);
     expect(trip.legs[0].toJson(), before);
     expect(trip.legs.skip(1).map((l) => l.name), [
@@ -221,7 +247,7 @@ void main() {
     expect(r.userStops.map((e) => e.name), ['tea']);
     final arrival = trip.legs[0].actualArrival;
     clock = t0.add(const Duration(minutes: 20));
-    await s.continueWith(fixturePlan());
+    await s.continueWith(fixturePlan(), fixtureSettings);
     expect(trip.legs.length, 1 + 4);
     expect(trip.legs[0].actualArrival, arrival);
     expect(trip.legs[0].actualDeparture, clock);

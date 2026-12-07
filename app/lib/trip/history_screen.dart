@@ -11,11 +11,9 @@ class HistoryScreen extends StatelessWidget {
   const HistoryScreen({
     super.key,
     required this.store,
-    required this.prayerDwell,
     this.tileUrl = osmTileUrl,
   });
   final TripStore store;
-  final Duration prayerDwell;
   final String tileUrl;
 
   @override
@@ -37,11 +35,7 @@ class HistoryScreen extends StatelessWidget {
                     ),
                     onTap: () => Navigator.of(context).push(
                       MaterialPageRoute<void>(
-                        builder: (_) => ReportScreen(
-                          trip: t,
-                          prayerDwell: prayerDwell,
-                          tileUrl: tileUrl,
-                        ),
+                        builder: (_) => ReportScreen(trip: t, tileUrl: tileUrl),
                       ),
                     ),
                   ),

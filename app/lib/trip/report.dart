@@ -22,8 +22,7 @@ class PrayerResult {
 /// What happened on [t]: totals and a verdict per prayer stop.
 class TripReport {
   final TripRecord t;
-  final Duration prayerDwell;
-  TripReport(this.t, {required this.prayerDwell});
+  TripReport(this.t);
 
   Duration get total => (t.endedAt ?? t.startedAt).difference(t.startedAt);
 
@@ -37,7 +36,7 @@ class TripReport {
 
   int get distanceMeters => t.legs.fold(0, (a, l) => a + l.distanceMeters);
 
-  /// In time when the arrival plus the prayer dwell fits that prayer's window.
+  /// In time when the stop was reached by the prayer's latest arrival.
   List<PrayerResult> get prayers => [
     for (final l in t.legs)
       for (final (i, p) in l.covers.indexed)
@@ -46,7 +45,7 @@ class TripReport {
           l.name,
           l.actualArrival == null
               ? null
-              : !l.actualArrival!.add(prayerDwell).isAfter(l.coversUntil[i]),
+              : !l.actualArrival!.isAfter(l.latestArrival[i]),
         ),
   ];
 
