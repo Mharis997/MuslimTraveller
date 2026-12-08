@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:muslim_traveller/osm/endpoints.dart';
 import 'package:muslim_traveller/osm/osm_http.dart';
 import 'package:muslim_traveller/osm/overpass.dart';
 import 'package:planner/planner.dart';
@@ -95,7 +96,7 @@ void main() {
       s.near('mosque', _at, 500),
       throwsA(isA<MapServiceException>()),
     );
-    expect(calls, 2);
+    expect(calls, overpassBases.length); // one per server, no widening
   });
 
   test('overpass_missing_elements_throws', () async {
@@ -186,6 +187,6 @@ void main() {
       s.alongRoute('mosque', [_at], _at),
       throwsA(isA<MapServiceException>()),
     );
-    expect(calls, 2);
+    expect(calls, overpassBases.length); // one per server, no widening
   });
 }

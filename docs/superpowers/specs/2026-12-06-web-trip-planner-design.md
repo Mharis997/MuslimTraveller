@@ -50,7 +50,7 @@ It runs in the phone browser on Android and iPhone from a single link.
 | Need | Primary | Fallback | Fair-use limits to respect |
 |---|---|---|---|
 | Driving route | OSRM demo `router.project-osrm.org` | FOSSGIS OSRM `routing.openstreetmap.de` | Light use only, no bulk |
-| Mosques and fuel stations | Overpass `overpass-api.de` | `overpass.kumi.systems` | The primary timed out in tests while the fallback answered. Both are shared and can be slow |
+| Mosques and fuel stations | Overpass `overpass-api.de` | `maps.mail.ru` Overpass, then `overpass.kumi.systems` | On 2026-12-08 kumi served six-month-old data or database errors and failed live; mail.ru had current data. All are shared and can be slow |
 | Place search (origin, destination, stops) | Photon `photon.komoot.io` | Nominatim | Nominatim allows 1 request per second and no type-ahead |
 | Map display | OpenStreetMap tiles via `flutter_map`, with attribution | — | Low volume only; switch provider if usage grows |
 

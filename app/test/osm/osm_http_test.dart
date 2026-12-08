@@ -49,6 +49,25 @@ void main() {
     );
   });
 
+  test('all_fail_names_each_server_once', () {
+    final c = MockClient(
+      (r) async => r.url.host == 'a.test'
+          ? http.Response('', 400)
+          : http.Response('<html>', 200),
+    );
+    expect(
+      OsmHttp(client: c)
+          .postForm('Overpass', ['https://a.test/api', 'https://b.test/api'], {'data': 'q'}),
+      throwsA(
+        isA<MapServiceException>().having(
+          (e) => e.message,
+          'message',
+          'Overpass unavailable: a.test HTTP 400, b.test bad response',
+        ),
+      ),
+    );
+  });
+
   test('get_json_bad_json_falls_back', () async {
     final c = MockClient(
       (r) async => r.url.host == 'a.test'

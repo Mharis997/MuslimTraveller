@@ -74,27 +74,36 @@ class OsmHttp {
     bool Function(Object?)? valid,
     Future<http.Response> Function(String base) send,
   ) async {
-    var reason = 'no servers';
+    final failed = <String>[];
     for (final b in bases) {
       budget?.spend();
-      try {
-        final r = await send(b).timeout(timeout);
-        if (!accept.contains(r.statusCode)) {
-          reason = 'HTTP ${r.statusCode}';
-          continue;
-        }
-        final body = jsonDecode(utf8.decode(r.bodyBytes));
-        if (valid != null && !valid(body)) {
-          reason = 'bad response';
-          continue;
-        }
-        return body;
-      } on FormatException {
-        reason = 'bad response';
-      } catch (e) {
-        reason = e.toString();
-      }
+      final (body, why) = await _attempt(b, send, accept, valid);
+      if (why == null) return body;
+      failed.add('${Uri.parse(b).host} $why');
     }
-    throw MapServiceException('$service unavailable: $reason');
+    throw MapServiceException(
+      '$service unavailable: ${failed.isEmpty ? 'no servers' : failed.join(', ')}',
+    );
+  }
+
+  // No `continue` inside try: dart2js then re-caught the final throw, which
+  // doubled the message in the browser.
+  Future<(Object?, String?)> _attempt(
+    String base,
+    Future<http.Response> Function(String base) send,
+    Set<int> accept,
+    bool Function(Object?)? valid,
+  ) async {
+    try {
+      final r = await send(base).timeout(timeout);
+      if (!accept.contains(r.statusCode)) return (null, 'HTTP ${r.statusCode}');
+      final body = jsonDecode(utf8.decode(r.bodyBytes));
+      if (valid != null && !valid(body)) return (null, 'bad response');
+      return (body, null);
+    } on FormatException {
+      return (null, 'bad response');
+    } catch (e) {
+      return (null, '$e');
+    }
   }
 }

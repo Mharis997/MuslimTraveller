@@ -5,6 +5,8 @@ const osrmBases = [
 ];
 const overpassBases = [
   'https://overpass-api.de/api/interpreter',
+  // Checked 2026-12-08: current data, CORS on; kumi served 6-month-old data or DB errors.
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
   'https://overpass.kumi.systems/api/interpreter',
 ];
 const photonBase = 'https://photon.komoot.io';
