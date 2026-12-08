@@ -60,8 +60,9 @@ class Stop {
   /// Up to three other places that fit, for the user to swap in.
   final List<PlaceCandidate> alternatives;
 
-  /// Whether the user added this stop (a tea or fuel break) rather than the
-  /// planner.
+  /// Whether the user added this stop rather than the planner. A user-added
+  /// mosque is trusted as a mosque without a nearby check; a user tea or fuel
+  /// stop needs a mosque within 500 m to count for prayer.
   final bool userAdded;
   const Stop({
     required this.id,
